@@ -1,0 +1,3237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A4 원본 이미지 복원 스튜디오 - AI 문서 이미지 직접 복원</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- jsPDF for exact 210x297mm A4 PDF Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+
+        /* Custom Range Slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 9999px;
+            background: #e2e8f0;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+            transition: transform 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+
+        /* A4 Paper Shadow */
+        .a4-paper-frame {
+            background-color: #ffffff;
+            box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+            position: relative;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Before/After Slider Handle */
+        .slider-divider {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background-color: #2563eb;
+            cursor: ew-resize;
+            z-index: 20;
+            box-shadow: 0 0 8px rgba(37, 99, 235, 0.6);
+        }
+        .slider-handle-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 34px;
+            height: 34px;
+            border-radius: 9999px;
+            background-color: #2563eb;
+            color: #ffffff;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Alignment Grid Overlay for Visual Straightness Verification */
+        .alignment-grid-overlay {
+            background-image:
+                linear-gradient(to right, rgba(37, 99, 235, 0.22) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(37, 99, 235, 0.22) 1px, transparent 1px);
+            background-size: 10% 10%;
+        }
+
+        /* Print Styles: Exact A4 Portrait */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 0;
+            }
+            html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 210mm !important;
+                height: 297mm !important;
+                background: #ffffff !important;
+                overflow: hidden !important;
+            }
+            body > *:not(#printOnlyImg) {
+                display: none !important;
+            }
+            #printOnlyImg {
+                display: block !important;
+                position: fixed !important;
+                top: 0 !important;
+                left: 0 !important;
+                width: 210mm !important;
+                height: 297mm !important;
+                object-fit: contain !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                page-break-after: avoid !important;
+                break-after: avoid !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Hidden Print Image Target -->
+    <img id="printOnlyImg" src="" alt="인쇄용 A4 문서" class="hidden">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-3 cursor-pointer" onclick="resetToUpload()">
+                <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-900 leading-tight">A4 원본 이미지 복원 스튜디오</h1>
+                    <p class="text-[11px] text-slate-500 hidden md:block leading-tight">AI 이미지 직접 복원으로 글꼴·행간격·아이콘을 원본 그대로 유지합니다</p>
+                </div>
+            </div>
+
+            <!-- 4-Step Progress Indicator -->
+            <nav aria-label="진행 단계" class="hidden lg:flex items-center gap-1.5 text-xs font-semibold">
+                <span id="stepBadge1" class="px-2.5 py-1 rounded-full bg-blue-600 text-white">1. 사진 선택</span>
+                <span class="text-slate-300">→</span>
+                <span id="stepBadge2" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">2. AI 이미지 복원</span>
+                <span class="text-slate-300">→</span>
+                <span id="stepBadge3" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">3. 여백·비교 확인</span>
+                <span class="text-slate-300">→</span>
+                <span id="stepBadge4" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">4. 저장</span>
+            </nav>
+
+            <!-- Right Actions -->
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="openCameraModal(event)" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                    <span>카메라 촬영</span>
+                </button>
+                <button onclick="scrollToPdfQueue()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path>
+                    </svg>
+                    <span class="hidden sm:inline">PDF 보관함</span>
+                    <span id="headerPdfCount" class="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">0</span>
+                </button>
+                <button id="newDocBtn" onclick="resetToUpload()" class="hidden px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 shadow-xs transition-colors">
+                    새 사진 올리기
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- ===================================================================
+             STEP 1: PHOTO UPLOAD & SAMPLE DOCUMENT
+        =================================================================== -->
+        <section id="uploadSection" class="max-w-3xl mx-auto">
+            <div class="text-center mb-7">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold border border-blue-100 mb-3">
+                    <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                    Gemini Image-to-Image 원본 직접 복원 엔진
+                </span>
+                <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight mb-2.5">
+                    행간격·아이콘·글꼴 변형 없이<br class="sm:hidden"> <span class="text-blue-600">원본 그대로</span> 복원합니다
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                    텍스트를 다시 타이핑하지 않고 이미지 자체를 AI로 정밀 복원합니다.<br class="hidden sm:inline">
+                    기울기, 그림자, 종이 구김만 제거하여 방금 인쇄한 듯한 순백(#FFFFFF) A4 문서로 만들어 드립니다.
+                </p>
+            </div>
+
+            <!-- Drag & Drop Upload Box -->
+            <div id="dropZone" class="bg-white border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/20 rounded-2xl p-8 sm:p-11 text-center transition-all cursor-pointer shadow-sm">
+                <input type="file" id="fileInput" accept="image/*" class="hidden">
+                <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden">
+
+                <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                    </svg>
+                </div>
+                <p class="text-base sm:text-lg font-semibold text-slate-800 mb-1.5">
+                    문서 사진을 이곳에 끌어다 놓거나 클릭하여 선택하세요
+                </p>
+                <p class="text-xs sm:text-sm text-slate-500 mb-6">
+                    JPG, PNG, WEBP 지원 · 그림자·구김·기울기가 있는 사진도 원본 그대로 복원합니다
+                </p>
+
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                    <button type="button" onclick="openCameraModal(event)" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm transition-colors flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        </svg>
+                        카메라로 바로 촬영하기
+                    </button>
+                    <button type="button" onclick="document.getElementById('fileInput').click(); event.stopPropagation();" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm shadow-sm transition-colors">
+                        문서 사진 선택
+                    </button>
+                    <button type="button" onclick="loadSampleDocument(); event.stopPropagation();" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm border border-slate-200 shadow-xs transition-colors flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        샘플 문서 사진으로 체험하기
+                    </button>
+                </div>
+            </div>
+
+            <!-- Ready Card: Choose Preset & Start AI Image-to-Image Restoration -->
+            <div id="readyCard" class="hidden mt-6 bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm">
+                <div class="flex flex-col sm:flex-row items-center gap-6">
+                    <div class="w-full sm:w-44 h-56 bg-slate-100 rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center shrink-0">
+                        <img id="readyPreviewImg" src="" alt="업로드된 문서 미리보기" class="w-full h-full object-contain">
+                    </div>
+                    <div class="flex-1 w-full">
+                        <div class="flex flex-wrap items-center gap-2 mb-2">
+                            <span class="inline-block px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-xs font-semibold">문서 사진 준비 완료</span>
+                            <span id="perspectiveAppliedBadge" class="hidden inline-block px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-semibold border border-blue-200">4점 원근 펼치기 적용됨</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-slate-900 mb-3">복원 프리셋을 선택하고 AI 복원을 시작하세요</h3>
+
+                        <!-- Preset Selector -->
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <button onclick="restoreDocumentImage()" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm transition-colors flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                                </svg>
+                                AI 원본 이미지 복원 시작
+                            </button>
+                            <button type="button" onclick="openPerspectiveModal()" class="w-full sm:w-auto px-4 py-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-sm border border-indigo-200 transition-colors flex items-center justify-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path>
+                                </svg>
+                                4점 각도·왜곡 먼저 펼치기
+                            </button>
+                            <button onclick="document.getElementById('fileInput').click()" class="w-full sm:w-auto px-4 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-600 font-medium text-sm border border-slate-200 transition-colors">
+                                다른 사진 선택
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================
+             STEP 3 & 4: WORKSPACE (COMPARE, AUTO-MARGIN, FINE-TUNE, EXPORT)
+        =================================================================== -->
+        <section id="workspaceSection" class="hidden">
+
+            <!-- Workspace Top Toolbar -->
+            <div class="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-3">
+                <!-- View Mode Switcher -->
+                <div class="flex items-center bg-slate-100 p-1 rounded-xl">
+                    <button id="viewSideBtn" onclick="setViewMode('side')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-blue-700 shadow-xs transition-all">
+                        나란히 비교
+                    </button>
+                    <button id="viewSliderBtn" onclick="setViewMode('slider')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all">
+                        겹쳐 비교
+                    </button>
+                    <button id="viewResultBtn" onclick="setViewMode('result')" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all">
+                        복원본만 보기
+                    </button>
+                </div>
+
+                <!-- Alignment Tools & Zoom Controls -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                        <button id="zoomFitBtn" onclick="setZoomMode('fit')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-xs transition-all">화면 맞춤</button>
+                        <button id="zoomWidthBtn" onclick="setZoomMode('width')" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">너비 맞춤</button>
+                        <button id="zoom100Btn" onclick="setZoomMode('100')" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all">100%</button>
+                        <div class="w-px h-4 bg-slate-300 mx-0.5"></div>
+                        <button onclick="adjustZoom(-0.1)" title="축소" class="w-7 h-7 rounded-lg hover:bg-white text-slate-700 font-bold text-sm flex items-center justify-center">-</button>
+                        <span id="zoomLabel" class="text-xs font-semibold text-slate-700 w-11 text-center">100%</span>
+                        <button onclick="adjustZoom(0.1)" title="확대" class="w-7 h-7 rounded-lg hover:bg-white text-slate-700 font-bold text-sm flex items-center justify-center">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Workspace Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                <!-- Left: Document Preview Area (Full A4 Fit-to-Preview) -->
+                <div class="lg:col-span-8">
+                    <div id="viewerGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Original Photo Panel (Visible in 'side' mode) -->
+                        <div id="originalPhotoPanel" class="bg-slate-200/70 rounded-2xl p-3.5 border border-slate-200 flex flex-col h-[56vh] sm:h-[68vh] lg:h-[calc(100vh-215px)] min-h-[420px] max-h-[820px]">
+                            <div class="flex items-center justify-between mb-2 shrink-0">
+                                <span class="text-xs font-bold text-slate-700">원본 촬영 사진</span>
+                                <span class="text-[11px] text-slate-500">비교 기준</span>
+                            </div>
+                            <div class="flex-1 bg-slate-900/5 rounded-xl overflow-hidden flex items-center justify-center p-2 min-h-0">
+                                <img id="originalPhotoImg" src="" alt="원본 문서 사진" class="w-full h-full object-contain rounded-lg">
+                            </div>
+                        </div>
+
+                        <!-- Restored A4 Preview Panel -->
+                        <div id="restoredPanel" class="bg-slate-200/70 rounded-2xl p-3.5 border border-slate-200 flex flex-col h-[62vh] sm:h-[68vh] lg:h-[calc(100vh-215px)] min-h-[420px] max-h-[820px]">
+                            <div class="flex items-center justify-between mb-2 shrink-0 gap-2 flex-wrap">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-bold text-blue-700">AI 복원 A4 원본</span>
+                                    <span class="text-[11px] px-2 py-0.5 rounded bg-white text-slate-600 font-medium border border-slate-200">1240 × 1754 px</span>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <span id="deskewBadge" class="text-[11px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200">수평 0.0°</span>
+                                    <span id="autoMarginBadge" class="text-[11px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">여백 자동 정렬됨</span>
+                                </div>
+                            </div>
+
+                            <!-- ResizeObserver Target Viewport -->
+                            <div id="a4Viewport" class="flex-1 w-full min-h-0 overflow-auto flex justify-center items-center p-2">
+                                <div id="a4DisplayBox" class="a4-paper-frame shrink-0">
+                                    <!-- Final A4 Restored Canvas (1240x1754) -->
+                                    <canvas id="a4Canvas" width="1240" height="1754" class="block w-full h-full"></canvas>
+
+                                    <!-- Alignment Grid Overlay -->
+                                    <div id="alignmentGridOverlay" class="hidden alignment-grid-overlay absolute inset-0 pointer-events-none z-10"></div>
+
+                                    <!-- Before/After Overlay (Only visible in 'slider' mode) -->
+                                    <div id="sliderOverlay" class="hidden absolute inset-0 overflow-hidden pointer-events-none">
+                                        <img id="sliderBeforeImg" src="" alt="원본" class="w-full h-full object-contain bg-slate-100">
+                                    </div>
+                                    <div id="sliderDivider" class="hidden slider-divider" style="left: 50%;">
+                                        <div class="slider-handle-knob">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3m8-6l3 3-3 3"></path>
+                                            </svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Controls & Export Sidebar -->
+                <div class="lg:col-span-4 space-y-5">
+                    <!-- 1. AI Re-restore & Custom Instruction Card -->
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                        <h3 class="text-sm font-bold text-slate-900 mb-2">AI 재복원 / 세부 요청</h3>
+                        <div class="mb-2.5">
+                            <select id="workspacePresetSelect" onchange="selectPreset(this.value)" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:border-blue-500 outline-none">
+                                <option value="preserve">프리셋: 원본 최대 보존 (추천)</option>
+                                <option value="sharp">프리셋: 초선명 문서 복원</option>
+                                <option value="bw">프리셋: 흑백 인쇄물 복원</option>
+                            </select>
+                        </div>
+                        <textarea id="customPromptInput" rows="2" placeholder="예: 상단 아이콘을 원본과 더 똑같이 유지해 주세요 / 글자를 더 진하게 해 주세요" class="w-full rounded-xl border border-slate-200 p-3 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none resize-none mb-2.5"></textarea>
+                        <button onclick="restoreDocumentImage()" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+                            AI로 다시 복원하기
+                        </button>
+                    </div>
+
+                    <!-- 2. High-Res Image & A4 PDF Export Card -->
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                        <h3 class="text-sm font-bold text-slate-900 mb-3">고화질 이미지 및 A4 PDF 저장</h3>
+
+                        <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                            <button onclick="exportImage('png')" class="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                고화질 PNG
+                            </button>
+                            <button onclick="exportImage('jpeg')" class="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold border border-slate-300 transition-colors flex items-center justify-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                JPG 저장
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                            <button onclick="exportSinglePDF()" class="px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                                A4 PDF 저장
+                            </button>
+                            <button onclick="printA4Document()" class="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold border border-slate-200 transition-colors flex items-center justify-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                                바로 인쇄
+                            </button>
+                        </div>
+
+                        <button onclick="addToPdfQueue()" class="w-full py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
+                            PDF 목록에 페이지 추가
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Multi-Page PDF Queue Tray -->
+        <section id="pdfQueueTray" class="hidden mt-8 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                        다중 페이지 A4 PDF 보관함
+                        <span id="pdfPageCount" class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-bold">0페이지</span>
+                    </h3>
+                    <p class="text-xs text-slate-500">복원한 여러 문서를 하나의 A4 규격(210×297mm) PDF로 묶어 저장합니다.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="resetToUpload()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors">
+                        + 새 사진 추가
+                    </button>
+                    <button onclick="exportMultiPDF()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors">
+                        전체 A4 PDF 병합 저장
+                    </button>
+                </div>
+            </div>
+            <div id="pdfQueueList" class="flex gap-3 overflow-x-auto pb-2"></div>
+        </section>
+
+    </main>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl px-7 py-6 shadow-2xl max-w-sm w-full text-center">
+            <div class="w-10 h-10 mx-auto mb-4 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+            <h4 id="loadingTitle" class="text-base font-bold text-slate-900 mb-1">AI 원본 이미지 복원 중</h4>
+            <p id="loadingSubtext" class="text-xs sm:text-sm text-slate-500">1. 이미지 구조 분석 중...</p>
+        </div>
+    </div>
+
+    <!-- Error Modal -->
+    <div id="errorModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 shadow-2xl max-w-md w-full">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                </div>
+                <h4 class="text-base font-bold text-slate-900">이미지 복원 중 오류가 발생했습니다</h4>
+            </div>
+            <p id="errorModalMsg" class="text-xs sm:text-sm text-slate-600 mb-5 leading-relaxed"></p>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeErrorModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold">닫기</button>
+                <button onclick="retryRestore()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold">다시 시도</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Print Fallback Modal (Shown when preview sandbox blocks window.print) -->
+    <div id="printFallbackModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 shadow-2xl max-w-md w-full">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                    </svg>
+                </div>
+                <h4 class="text-base font-bold text-slate-900">인쇄 창이 열리지 않았나요?</h4>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-600 mb-5 leading-relaxed">
+                현재 미리보기(보안 프레임) 환경에서는 브라우저의 직접 인쇄 기능이 제한될 수 있습니다. 아래 버튼으로 새 창에서 바로 인쇄하거나 A4 PDF를 저장해 인쇄해 주세요.
+            </p>
+            <div class="flex flex-col gap-2.5">
+                <button type="button" onclick="openPrintWindow()" class="w-full px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition-colors">
+                    새 창으로 A4 인쇄 열기
+                </button>
+                <button type="button" onclick="exportSinglePDF(); closePrintFallbackModal();" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors">
+                    A4 PDF 저장 후 인쇄하기
+                </button>
+                <button type="button" onclick="closePrintFallbackModal()" class="w-full px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition-colors">
+                    닫기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Camera Viewfinder Modal -->
+    <div id="cameraModal" class="hidden fixed inset-0 bg-black z-50 overflow-hidden select-none">
+        <!-- Floating Top Bar (Translucent Overlay for Maximum Viewfinder Area) -->
+        <div class="absolute top-0 inset-x-0 z-30 flex items-center justify-between px-3 sm:px-5 py-3 bg-gradient-to-b from-slate-950/85 via-slate-950/45 to-transparent pointer-events-auto">
+            <div class="flex items-center gap-2 text-white">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-xs sm:text-sm font-semibold tracking-tight">문서 실시간 촬영</span>
+            </div>
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <button type="button" id="toggleOrientationBtn" onclick="toggleCameraOrientation(event)" class="hidden px-2.5 sm:px-3 py-1.5 rounded-xl bg-blue-600/90 hover:bg-blue-500 text-white text-xs font-semibold backdrop-blur-xs border border-white/15 transition-colors flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2v-2"></path>
+                    </svg>
+                    <span id="orientationBtnLabel">가로 A4 (최대 화각)</span>
+                </button>
+                <button type="button" id="switchCameraBtn" onclick="switchCameraFacing(event)" class="hidden px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold backdrop-blur-xs border border-white/10 transition-colors flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    <span class="hidden sm:inline">전/후면 전환</span>
+                </button>
+                <button type="button" onclick="closeCameraModal(event)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/15 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-xs border border-white/10 transition-colors" aria-label="카메라 닫기">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Full-Screen Camera Viewport -->
+        <div class="relative w-full h-full flex items-center justify-center bg-black">
+            <!-- 0. Connecting State View -->
+            <div id="cameraConnectingView" class="hidden flex flex-col items-center justify-center p-6 text-center">
+                <div class="w-10 h-10 mb-4 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                <p class="text-sm sm:text-base font-semibold text-white mb-1">카메라 연결 중...</p>
+                <p class="text-xs text-slate-400">브라우저 권한 요청이 표시되면 '허용'을 눌러 주세요.</p>
+            </div>
+
+            <!-- 1. Live Video Stream View (Full-Screen + Pinch-to-Zoom) -->
+            <div id="cameraLiveView" class="relative w-full h-full flex items-center justify-center overflow-hidden touch-none">
+                <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover transition-transform duration-75 origin-center"></video>
+
+                <!-- A4 Ratio Guide Frame Overlay (Exact 297:210 Landscape / 210:297 Portrait Fit) -->
+                <div id="cameraGuideContainer" class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center px-4 pt-14 pb-44 sm:px-6">
+                    <div id="cameraGuideFrame" class="relative shrink-0 border border-white/50 rounded-xl shadow-[0_0_0_9999px_rgba(2,6,23,0.42)] transition-[width,height] duration-150">
+                        <!-- 4 Corner Brackets -->
+                        <div class="absolute -top-0.5 -left-0.5 w-7 h-7 border-t-4 border-l-4 border-blue-400 rounded-tl-lg"></div>
+                        <div class="absolute -top-0.5 -right-0.5 w-7 h-7 border-t-4 border-r-4 border-blue-400 rounded-tr-lg"></div>
+                        <div class="absolute -bottom-0.5 -left-0.5 w-7 h-7 border-b-4 border-l-4 border-blue-400 rounded-bl-lg"></div>
+                        <div class="absolute -bottom-0.5 -right-0.5 w-7 h-7 border-b-4 border-r-4 border-blue-400 rounded-br-lg"></div>
+                        <!-- Exact A4 Ratio Label -->
+                        <span id="cameraRatioBadge" class="absolute top-2.5 right-3 px-2 py-0.5 rounded-md bg-slate-950/65 text-[10px] font-semibold text-blue-200 border border-white/15 backdrop-blur-xs">A4 가로 (297×210)</span>
+                    </div>
+                    <div id="cameraGuideHint" class="mt-2.5 px-3.5 py-1 rounded-full bg-slate-950/75 text-white text-xs font-medium border border-white/15 backdrop-blur-xs text-center shrink-0">
+                        문서를 가로 A4 가이드 안에 맞춰 가까이서 촬영해 주세요
+                    </div>
+                </div>
+
+                <!-- Shutter Flash Overlay -->
+                <div id="shutterFlash" class="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-150"></div>
+            </div>
+
+            <!-- 2. Captured Photo Review View -->
+            <div id="cameraReviewView" class="hidden w-full h-full flex items-center justify-center px-4 pt-16 pb-28 bg-slate-950">
+                <img id="cameraCapturedImg" src="" alt="촬영된 문서 확인" class="max-w-full max-h-full object-contain rounded-xl shadow-2xl border border-white/15">
+            </div>
+
+            <!-- 3. Permission Denied / Unsupported Fallback View -->
+            <div id="cameraFallbackView" class="hidden max-w-md mx-auto p-6 text-center">
+                <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-white/10 text-blue-400 flex items-center justify-center">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                </div>
+                <h4 class="text-base font-bold text-white mb-2">실시간 카메라를 연결할 수 없습니다</h4>
+                <p id="cameraFallbackMsg" class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-6">
+                    브라우저 또는 미리보기 환경의 카메라 권한 정책(Permissions-Policy)으로 실시간 카메라가 제한되었거나 기기에 카메라가 없습니다. 아래 버튼으로 바로 촬영하거나 사진을 불러와 복원하실 수 있습니다.
+                </p>
+                <div class="flex flex-col gap-2.5">
+                    <button type="button" onclick="triggerNativeCameraFallback(event)" class="w-full px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors">
+                        기기 기본 카메라로 촬영하기
+                    </button>
+                    <button type="button" onclick="triggerModalFilePicker(event)" class="w-full px-5 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-sm font-semibold transition-colors">
+                        사진 파일 불러오기
+                    </button>
+                    <div class="grid grid-cols-2 gap-2.5 mt-1">
+                        <button type="button" onclick="startCameraStream()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs sm:text-sm font-semibold transition-colors">
+                            카메라 다시 연결 시도
+                        </button>
+                        <button type="button" onclick="closeCameraModal(event)" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 text-xs sm:text-sm font-semibold transition-colors">
+                            닫기
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dedicated File Inputs Completely Separated from DropZone -->
+        <input type="file" id="nativeCameraInput" accept="image/*" capture="environment" class="hidden">
+        <input type="file" id="modalFileInput" accept="image/*" class="hidden">
+
+        <!-- Floating Bottom Live Controls: Zoom Capsule + Shutter Button -->
+        <div id="cameraLiveControls" class="hidden absolute bottom-0 inset-x-0 z-30 pt-4 pb-5 px-4 bg-gradient-to-t from-slate-950/90 via-slate-950/65 to-transparent flex flex-col items-center gap-3">
+            <!-- Zoom Control Capsule -->
+            <div class="w-full max-w-md bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-2xl px-3.5 py-2 flex flex-col gap-2 shadow-lg">
+                <!-- One-Touch Zoom Presets -->
+                <div class="flex items-center justify-between gap-1.5">
+                    <div class="flex items-center gap-1">
+                        <button type="button" id="zoomPresetMinBtn" onclick="setZoomPreset('min', event)" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold transition-colors">최대 광각</button>
+                        <button type="button" id="zoomPreset15Btn" onclick="setZoomPreset(1.5, event)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-semibold transition-colors">1.5x</button>
+                        <button type="button" id="zoomPreset20Btn" onclick="setZoomPreset(2.0, event)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-semibold transition-colors">2.0x</button>
+                        <button type="button" id="zoomPreset30Btn" onclick="setZoomPreset(3.0, event)" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-semibold transition-colors">3.0x</button>
+                    </div>
+                    <span id="cameraZoomLabel" class="px-2 py-0.5 rounded-md bg-white/10 text-blue-300 text-xs font-bold tabular-nums">1.0x</span>
+                </div>
+                <!-- Continuous Zoom Slider -->
+                <div class="flex items-center gap-2.5">
+                    <button type="button" onclick="stepCameraZoom(-0.2, event)" aria-label="줌아웃" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-base flex items-center justify-center shrink-0">−</button>
+                    <input type="range" id="cameraZoomSlider" min="0.5" max="3.5" step="0.1" value="1" class="w-full" oninput="applyCameraZoom(parseFloat(this.value))">
+                    <button type="button" onclick="stepCameraZoom(0.2, event)" aria-label="줌인" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-base flex items-center justify-center shrink-0">+</button>
+                </div>
+            </div>
+
+            <!-- Shutter Row -->
+            <div class="w-full max-w-md flex items-center justify-between px-2">
+                <!-- Auto-Rotate to Portrait Toggle (Active in Landscape Mode) -->
+                <button type="button" id="autoRotateToggleBtn" onclick="toggleAutoRotateLandscape(event)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold border border-white/15 transition-colors flex items-center gap-1.5">
+                    <span id="autoRotateDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span>자동 세로 맞춤</span>
+                </button>
+
+                <!-- Shutter Button -->
+                <button type="button" onclick="captureCameraFrame(event)" aria-label="문서 촬영" class="w-16 h-16 rounded-full bg-white p-1 shadow-xl active:scale-95 transition-transform flex items-center justify-center">
+                    <span class="w-full h-full rounded-full border-2 border-slate-900 bg-white block"></span>
+                </button>
+
+                <!-- Zoom Mode Badge (Hardware / Digital) -->
+                <div class="w-24 text-right">
+                    <span id="zoomModeBadge" class="inline-block px-2 py-1 rounded-lg bg-white/10 text-slate-300 text-[10px] font-medium">디지털 줌</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Floating Bottom Review Controls -->
+        <div id="cameraReviewControls" class="hidden absolute bottom-0 inset-x-0 z-30 py-5 px-4 bg-gradient-to-t from-slate-950/95 via-slate-950/80 to-transparent flex flex-wrap items-center justify-center gap-2.5">
+            <button type="button" onclick="retakeCameraPhoto(event)" class="px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold transition-colors">
+                다시 찍기
+            </button>
+            <button type="button" onclick="rotateCapturedPhoto(90, event)" class="px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                </svg>
+                90° 회전
+            </button>
+            <button type="button" onclick="confirmAndRestoreCameraPhoto(event)" class="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                </svg>
+                이 사진으로 바로 복원하기
+            </button>
+        </div>
+    </div>
+
+    <!-- 4-Point Perspective Rectification Modal -->
+    <div id="perspectiveModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-xs z-50 flex flex-col">
+        <!-- Header -->
+        <div class="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-white/10 bg-slate-900/90 shrink-0">
+            <div>
+                <h3 class="text-sm sm:text-base font-bold text-white">4점 각도·원근 왜곡 정밀 펼치기</h3>
+                <p class="text-[11px] sm:text-xs text-slate-300">문서의 네 꼭짓점에 파란 점을 맞추면 기울기와 사다리꼴 왜곡을 반듯한 A4로 먼저 펼쳐 드립니다.</p>
+            </div>
+            <button type="button" onclick="closePerspectiveModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors" aria-label="닫기">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Interactive Canvas Area -->
+        <div id="perspectiveStage" class="flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 overflow-hidden select-none touch-none">
+            <canvas id="perspectiveCanvas" class="max-w-full max-h-full rounded-xl shadow-2xl cursor-crosshair"></canvas>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div class="px-4 sm:px-6 py-4 border-t border-white/10 bg-slate-900/90 flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+            <button type="button" onclick="resetPerspectivePoints()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs sm:text-sm font-semibold transition-colors">
+                꼭짓점 초기화
+            </button>
+            <button type="button" onclick="applyPerspectiveRectification(false)" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold transition-colors">
+                펼치기만 적용
+            </button>
+            <button type="button" onclick="applyPerspectiveRectification(true)" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                </svg>
+                반듯하게 펼치고 바로 AI 복원하기
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /* =========================================================================
+         * Global Constants & State
+         * ========================================================================= */
+        const A4_W = 1240; // 210mm at 150 DPI
+        const A4_H = 1754; // 297mm at 150 DPI
+        const PX_PER_MM = A4_W / 210;
+
+        const apiKey = ""; // Runtime-provided Gemini API key
+        const GEMINI_IMAGE_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+        const GEMINI_VISION_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        let rawUploadedDataUrl = null;  // True original photo before any 4-point warp
+        let uploadedDataUrl = null;
+        let uploadedBase64 = null;
+        let uploadedMime = 'image/jpeg';
+        let isManualPerspectiveApplied = false;
+
+        let currentPreset = 'preserve'; // 'preserve' | 'sharp' | 'bw'
+        let restoredRawImg = null;      // HTMLImageElement from Gemini Image-to-Image
+        let straightenedCanvas = null;  // Deskewed + keystone/vertical-tilt corrected canvas
+        let deskewAngleDeg = 0;         // Fine horizontal rotation angle in degrees
+        let keystoneDeg = 0;            // Trapezoidal perspective correction in degrees
+        let verticalTiltDeg = 0;        // Vertical column lean (shear) correction in degrees
+        let detectedBBox = null;        // { x, y, w, h } non-white content bounding box
+
+        // 4-Point Perspective Rectification State
+        let perspImg = null;
+        let perspCorners = [];          // Normalized [0..1] [{x,y}, {x,y}, {x,y}, {x,y}] TL, TR, BR, BL
+        let draggingCornerIdx = -1;
+
+        let viewMode = 'side';          // 'side' | 'slider' | 'result'
+        let zoomMode = 'fit';           // 'fit' | 'width' | '100' | 'custom'
+        let manualZoom = 1.0;
+        let sliderPercent = 50;
+        let isDraggingSlider = false;
+
+        let pdfPages = [];
+        let loadingTimer = null;
+        let viewportObserver = null;
+
+        let cameraStream = null;
+        let cameraFacingMode = 'environment';
+        let capturedCameraDataUrl = null;
+
+        let cameraOrientation = 'landscape'; // 'landscape' (최대 화각) | 'portrait'
+        let autoRotateLandscape = true;
+        let cameraVideoTrack = null;
+        let supportsHardwareZoom = false;
+        let cameraZoom = 1.0;
+        let cameraZoomMin = 1.0;
+        let cameraZoomMax = 3.5;
+        let cameraZoomStep = 0.1;
+        let pinchStartDist = null;
+        let pinchStartZoom = 1.0;
+
+        /* =========================================================================
+         * UI Helpers (Steps, Toasts, Loading, Error Modal, Preset)
+         * ========================================================================= */
+        function setActiveStep(step) {
+            for (let i = 1; i <= 4; i++) {
+                const el = document.getElementById(`stepBadge${i}`);
+                if (!el) continue;
+                if (i === step) {
+                    el.className = 'px-2.5 py-1 rounded-full bg-blue-600 text-white';
+                } else if (i < step) {
+                    el.className = 'px-2.5 py-1 rounded-full bg-blue-50 text-blue-700';
+                } else {
+                    el.className = 'px-2.5 py-1 rounded-full bg-slate-100 text-slate-500';
+                }
+            }
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const bg = type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+            toast.className = `${bg} text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.textContent = msg;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function showLoading(title, steps) {
+            document.getElementById('loadingTitle').textContent = title;
+            const sub = document.getElementById('loadingSubtext');
+            let idx = 0;
+            sub.textContent = steps[0];
+            clearInterval(loadingTimer);
+            if (steps.length > 1) {
+                loadingTimer = setInterval(() => {
+                    idx = Math.min(idx + 1, steps.length - 1);
+                    sub.textContent = steps[idx];
+                }, 2800);
+            }
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            clearInterval(loadingTimer);
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
+
+        function showErrorModal(msg) {
+            document.getElementById('errorModalMsg').textContent = msg;
+            document.getElementById('errorModal').classList.remove('hidden');
+        }
+
+        function closeErrorModal() {
+            document.getElementById('errorModal').classList.add('hidden');
+        }
+
+        function retryRestore() {
+            closeErrorModal();
+            restoreDocumentImage();
+        }
+
+        function resetToUpload() {
+            document.getElementById('workspaceSection').classList.add('hidden');
+            document.getElementById('uploadSection').classList.remove('hidden');
+            document.getElementById('newDocBtn').classList.add('hidden');
+            setActiveStep(1);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function scrollToPdfQueue() {
+            const tray = document.getElementById('pdfQueueTray');
+            if (pdfPages.length === 0) {
+                showToast('보관함에 추가된 페이지가 없습니다. 복원 후 페이지를 추가해 주세요.');
+                return;
+            }
+            tray.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function selectPreset(preset) {
+            currentPreset = preset;
+            ['preserve', 'sharp', 'bw'].forEach(p => {
+                const btn = document.getElementById(`presetBtn_${p}`);
+                if (!btn) return;
+                if (p === preset) {
+                    btn.className = 'preset-btn text-left p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50/50 transition-all';
+                    btn.querySelector('div').className = 'text-xs font-bold text-blue-700';
+                } else {
+                    btn.className = 'preset-btn text-left p-2.5 rounded-xl border border-slate-200 hover:border-slate-300 bg-white transition-all';
+                    btn.querySelector('div').className = 'text-xs font-bold text-slate-800';
+                }
+            });
+            const sel = document.getElementById('workspacePresetSelect');
+            if (sel) sel.value = preset;
+        }
+
+        /* =========================================================================
+         * Live Camera Viewfinder (16:9 Wide FOV + Hybrid Zoom + Orientation + Fallback)
+         * ========================================================================= */
+        async function openCameraModal(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            const modal = document.getElementById('cameraModal');
+            modal.classList.remove('hidden');
+            capturedCameraDataUrl = null;
+            updateOrientationUI();
+            updateAutoRotateUI();
+            await startCameraStream();
+        }
+
+        function toggleCameraOrientation(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            cameraOrientation = cameraOrientation === 'landscape' ? 'portrait' : 'landscape';
+            updateOrientationUI();
+        }
+
+        function updateOrientationUI() {
+            const label = document.getElementById('orientationBtnLabel');
+            const hint = document.getElementById('cameraGuideHint');
+            const ratioBadge = document.getElementById('cameraRatioBadge');
+            const autoBtn = document.getElementById('autoRotateToggleBtn');
+
+            if (cameraOrientation === 'landscape') {
+                label.textContent = '가로 A4 (최대 화각)';
+                hint.textContent = '문서를 가로 A4 가이드 안에 맞춰 가까이서 촬영해 주세요';
+                if (ratioBadge) ratioBadge.textContent = 'A4 가로 (297×210)';
+                autoBtn.classList.remove('opacity-40', 'pointer-events-none');
+            } else {
+                label.textContent = '세로 A4';
+                hint.textContent = '문서를 세로 A4 가이드 안에 맞춰 촬영해 주세요';
+                if (ratioBadge) ratioBadge.textContent = 'A4 세로 (210×297)';
+                autoBtn.classList.add('opacity-40', 'pointer-events-none');
+            }
+            updateCameraGuideSize();
+            requestAnimationFrame(updateCameraGuideSize);
+        }
+
+        /**
+         * Computes exact pixel dimensions for the A4 guide frame so its aspect ratio is
+         * strictly 297:210 (1.41428:1) in landscape and 210:297 (1:1.41428) in portrait
+         * without ever getting squashed or stretched by CSS width/max-height conflicts.
+         */
+        function updateCameraGuideSize() {
+            const container = document.getElementById('cameraGuideContainer');
+            const frame = document.getElementById('cameraGuideFrame');
+            if (!container || !frame) return;
+
+            const style = window.getComputedStyle(container);
+            const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+            const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+            const availW = container.clientWidth - padX;
+            const availH = container.clientHeight - padY - 38; // Reserve space for hint pill below
+
+            if (availW <= 40 || availH <= 40) return;
+
+            const targetRatio = cameraOrientation === 'landscape' ? (297 / 210) : (210 / 297);
+            let frameW = availW;
+            let frameH = frameW / targetRatio;
+
+            if (frameH > availH) {
+                frameH = availH;
+                frameW = frameH * targetRatio;
+            }
+
+            frame.style.width = `${Math.round(frameW)}px`;
+            frame.style.height = `${Math.round(frameH)}px`;
+        }
+
+        function toggleAutoRotateLandscape(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            autoRotateLandscape = !autoRotateLandscape;
+            updateAutoRotateUI();
+            showToast(autoRotateLandscape ? '가로 촬영 시 자동으로 세로 A4로 회전합니다.' : '가로 촬영 시 회전 없이 원본 방향 그대로 유지합니다.');
+        }
+
+        function updateAutoRotateUI() {
+            const dot = document.getElementById('autoRotateDot');
+            if (!dot) return;
+            dot.className = autoRotateLandscape
+                ? 'w-2 h-2 rounded-full bg-emerald-400'
+                : 'w-2 h-2 rounded-full bg-slate-500';
+        }
+
+        async function startCameraStream() {
+            stopCameraStream();
+
+            const connectingView = document.getElementById('cameraConnectingView');
+            const liveView = document.getElementById('cameraLiveView');
+            const reviewView = document.getElementById('cameraReviewView');
+            const fallbackView = document.getElementById('cameraFallbackView');
+            const liveControls = document.getElementById('cameraLiveControls');
+            const reviewControls = document.getElementById('cameraReviewControls');
+            const switchBtn = document.getElementById('switchCameraBtn');
+            const orientBtn = document.getElementById('toggleOrientationBtn');
+
+            connectingView.classList.remove('hidden');
+            liveView.classList.add('hidden');
+            reviewView.classList.add('hidden');
+            fallbackView.classList.add('hidden');
+            liveControls.classList.add('hidden');
+            reviewControls.classList.add('hidden');
+            switchBtn.classList.add('hidden');
+            orientBtn.classList.add('hidden');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showCameraFallback('현재 브라우저는 실시간 카메라(getUserMedia)를 지원하지 않습니다. 아래 버튼으로 기기 기본 카메라를 실행하거나 사진 파일을 불러와 주세요.');
+                return;
+            }
+
+            // 1st attempt: 16:9 Wide High-Res for maximum horizontal FOV
+            let stream = null;
+            let lastErr = null;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: cameraFacingMode },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 },
+                        aspectRatio: { ideal: 16 / 9 }
+                    },
+                    audio: false
+                });
+            } catch (err1) {
+                lastErr = err1;
+                // 2nd fallback attempt: basic video constraint
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: true,
+                        audio: false
+                    });
+                } catch (err2) {
+                    lastErr = err2;
+                }
+            }
+
+            if (!stream) {
+                const name = lastErr?.name || '';
+                let msg = '실시간 카메라를 시작할 수 없습니다. 아래 버튼으로 기기 기본 카메라를 실행하거나 사진 파일을 불러와 주세요.';
+                if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+                    msg = '브라우저 또는 미리보기(iframe) 환경의 카메라 권한 정책(Permissions-Policy)으로 실시간 카메라 접근이 제한되었습니다. 아래 버튼으로 기기 기본 카메라를 실행하거나 사진 파일을 불러와 바로 복원해 보세요.';
+                } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+                    msg = '연결된 카메라 장치를 찾을 수 없습니다. 아래 버튼으로 사진 파일을 불러와 바로 복원해 보세요.';
+                }
+                showCameraFallback(msg);
+                return;
+            }
+
+            try {
+                cameraStream = stream;
+                cameraVideoTrack = stream.getVideoTracks()[0] || null;
+
+                const video = document.getElementById('cameraVideo');
+                video.srcObject = cameraStream;
+                await video.play();
+
+                // Detect Hardware Zoom vs Digital Zoom capabilities
+                initCameraZoomCapabilities();
+
+                connectingView.classList.add('hidden');
+                liveView.classList.remove('hidden');
+                liveControls.classList.remove('hidden');
+                switchBtn.classList.remove('hidden');
+                orientBtn.classList.remove('hidden');
+                requestAnimationFrame(updateCameraGuideSize);
+            } catch (playErr) {
+                showCameraFallback('카메라 영상을 재생할 수 없습니다. 아래 버튼으로 기기 기본 카메라를 실행하거나 사진 파일을 불러와 주세요.');
+            }
+        }
+
+        function initCameraZoomCapabilities() {
+            supportsHardwareZoom = false;
+            cameraZoomMin = 0.5;
+            cameraZoomMax = 3.5;
+            cameraZoomStep = 0.1;
+            cameraZoom = 1.0;
+
+            if (cameraVideoTrack && typeof cameraVideoTrack.getCapabilities === 'function') {
+                const caps = cameraVideoTrack.getCapabilities();
+                if (caps && caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' && caps.zoom.max > caps.zoom.min) {
+                    supportsHardwareZoom = true;
+                    // Allow zooming out down to 0.5x even if hardware zoom min starts at 1.0x
+                    cameraZoomMin = Math.min(0.5, Number(caps.zoom.min.toFixed(2)));
+                    cameraZoomMax = Math.min(Number(caps.zoom.max.toFixed(2)), 5.0);
+                    cameraZoomStep = caps.zoom.step ? Math.max(0.05, Number(caps.zoom.step.toFixed(2))) : 0.1;
+                    cameraZoom = Math.max(cameraZoomMin, Math.min(1.0, cameraZoomMax));
+                }
+            }
+
+            const slider = document.getElementById('cameraZoomSlider');
+            slider.min = String(cameraZoomMin);
+            slider.max = String(cameraZoomMax);
+            slider.step = String(cameraZoomStep);
+            slider.value = String(cameraZoom);
+
+            const minBtn = document.getElementById('zoomPresetMinBtn');
+            minBtn.textContent = cameraZoomMin < 1.0 ? `줌아웃 ${cameraZoomMin.toFixed(1)}x` : '최대 광각';
+
+            document.getElementById('zoomModeBadge').textContent = supportsHardwareZoom ? '하드웨어 줌' : '디지털 줌/아웃';
+            applyCameraZoom(cameraZoom);
+        }
+
+        function applyCameraZoom(val) {
+            const clamped = Math.max(cameraZoomMin, Math.min(cameraZoomMax, Number(val)));
+            cameraZoom = Math.round(clamped * 100) / 100;
+
+            const slider = document.getElementById('cameraZoomSlider');
+            if (slider) slider.value = String(cameraZoom);
+            const label = document.getElementById('cameraZoomLabel');
+            if (label) label.textContent = `${cameraZoom.toFixed(1)}x`;
+
+            const video = document.getElementById('cameraVideo');
+            if (supportsHardwareZoom && cameraVideoTrack) {
+                const hwMin = cameraVideoTrack.getCapabilities?.().zoom?.min ?? 1;
+                if (cameraZoom >= hwMin) {
+                    if (video) video.style.transform = 'scale(1)';
+                    cameraVideoTrack.applyConstraints({ advanced: [{ zoom: cameraZoom }] }).catch(() => {
+                        supportsHardwareZoom = false;
+                        document.getElementById('zoomModeBadge').textContent = '디지털 줌/아웃';
+                        if (video) video.style.transform = `scale(${cameraZoom})`;
+                    });
+                } else {
+                    // When zooming out below hardware min (e.g., 0.5x ~ 0.9x), reset HW zoom to min and scale view down
+                    cameraVideoTrack.applyConstraints({ advanced: [{ zoom: hwMin }] }).catch(() => {});
+                    if (video) video.style.transform = `scale(${cameraZoom})`;
+                }
+            } else if (video) {
+                video.style.transform = `scale(${cameraZoom})`;
+            }
+
+            // Highlight active preset button
+            const presets = [
+                { id: 'zoomPresetMinBtn', target: cameraZoomMin },
+                { id: 'zoomPreset15Btn', target: 1.5 },
+                { id: 'zoomPreset20Btn', target: 2.0 },
+                { id: 'zoomPreset30Btn', target: 3.0 }
+            ];
+            presets.forEach(p => {
+                const btn = document.getElementById(p.id);
+                if (!btn) return;
+                const isActive = Math.abs(cameraZoom - p.target) < 0.08;
+                btn.className = isActive
+                    ? 'px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold transition-colors'
+                    : 'px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-semibold transition-colors';
+            });
+        }
+
+        function setZoomPreset(preset, e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            const target = preset === 'min' ? cameraZoomMin : Number(preset);
+            applyCameraZoom(target);
+        }
+
+        function stepCameraZoom(delta, e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            applyCameraZoom(cameraZoom + delta);
+        }
+
+        function showCameraFallback(message) {
+            stopCameraStream();
+            document.getElementById('cameraConnectingView').classList.add('hidden');
+            document.getElementById('cameraLiveView').classList.add('hidden');
+            document.getElementById('cameraLiveControls').classList.add('hidden');
+            document.getElementById('cameraReviewView').classList.add('hidden');
+            document.getElementById('cameraReviewControls').classList.add('hidden');
+            document.getElementById('switchCameraBtn').classList.add('hidden');
+            document.getElementById('toggleOrientationBtn').classList.add('hidden');
+            document.getElementById('cameraFallbackMsg').textContent = message;
+            document.getElementById('cameraFallbackView').classList.remove('hidden');
+        }
+
+        function stopCameraStream() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            cameraVideoTrack = null;
+            const video = document.getElementById('cameraVideo');
+            if (video) {
+                video.srcObject = null;
+                video.style.transform = 'scale(1)';
+            }
+        }
+
+        async function switchCameraFacing(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+            await startCameraStream();
+        }
+
+        function captureCameraFrame(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            const video = document.getElementById('cameraVideo');
+            if (!video || !video.videoWidth || !video.videoHeight) {
+                showToast('카메라 화면이 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.', 'error');
+                return;
+            }
+
+            const flash = document.getElementById('shutterFlash');
+            if (flash) {
+                flash.style.opacity = '0.85';
+                setTimeout(() => { flash.style.opacity = '0'; }, 140);
+            }
+
+            // Calculate source crop or zoom-out canvas placement
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            let sx = 0, sy = 0, sw = vw, sh = vh;
+            let zoomOutScale = 1.0;
+
+            if (!supportsHardwareZoom && cameraZoom > 1.0) {
+                sw = Math.round(vw / cameraZoom);
+                sh = Math.round(vh / cameraZoom);
+                sx = Math.round((vw - sw) / 2);
+                sy = Math.round((vh - sh) / 2);
+            } else if (cameraZoom < 1.0) {
+                zoomOutScale = cameraZoom;
+            }
+
+            // Limit max output dimension to 2048px
+            const maxDim = 2048;
+            let outW = sw, outH = sh;
+            if (outW > maxDim || outH > maxDim) {
+                const r = Math.min(maxDim / outW, maxDim / outH);
+                outW = Math.round(outW * r);
+                outH = Math.round(outH * r);
+            }
+
+            // Auto-rotate 90 deg clockwise when shooting in Landscape A4 mode
+            const shouldRotate = cameraOrientation === 'landscape' && autoRotateLandscape && outW > outH;
+            const c = document.createElement('canvas');
+            const ctx = c.getContext('2d');
+            if (shouldRotate) {
+                c.width = outH;
+                c.height = outW;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, c.width, c.height);
+                ctx.translate(c.width / 2, c.height / 2);
+                ctx.rotate(Math.PI / 2);
+                const dw = outW * zoomOutScale;
+                const dh = outH * zoomOutScale;
+                ctx.drawImage(video, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+            } else {
+                c.width = outW;
+                c.height = outH;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, c.width, c.height);
+                const dw = outW * zoomOutScale;
+                const dh = outH * zoomOutScale;
+                ctx.drawImage(video, sx, sy, sw, sh, (outW - dw) / 2, (outH - dh) / 2, dw, dh);
+            }
+            capturedCameraDataUrl = c.toDataURL('image/jpeg', 0.94);
+
+            stopCameraStream();
+
+            document.getElementById('cameraCapturedImg').src = capturedCameraDataUrl;
+            document.getElementById('cameraLiveView').classList.add('hidden');
+            document.getElementById('cameraLiveControls').classList.add('hidden');
+            document.getElementById('switchCameraBtn').classList.add('hidden');
+            document.getElementById('toggleOrientationBtn').classList.add('hidden');
+            document.getElementById('cameraReviewView').classList.remove('hidden');
+            document.getElementById('cameraReviewControls').classList.remove('hidden');
+        }
+
+        function rotateCapturedPhoto(deg, e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            if (!capturedCameraDataUrl) return;
+            const img = new Image();
+            img.onload = () => {
+                const c = document.createElement('canvas');
+                const ctx = c.getContext('2d');
+                const rad = (deg * Math.PI) / 180;
+                const swap = Math.abs(deg) % 180 === 90;
+                c.width = swap ? img.height : img.width;
+                c.height = swap ? img.width : img.height;
+                ctx.translate(c.width / 2, c.height / 2);
+                ctx.rotate(rad);
+                ctx.drawImage(img, -img.width / 2, -img.height / 2);
+                capturedCameraDataUrl = c.toDataURL('image/jpeg', 0.94);
+                document.getElementById('cameraCapturedImg').src = capturedCameraDataUrl;
+            };
+            img.src = capturedCameraDataUrl;
+        }
+
+        async function retakeCameraPhoto(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            capturedCameraDataUrl = null;
+            await startCameraStream();
+        }
+
+        function confirmAndRestoreCameraPhoto(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            if (!capturedCameraDataUrl) return;
+            const photoUrl = capturedCameraDataUrl;
+            closeCameraModal();
+            setReadyImage(photoUrl, 'image/jpeg');
+            restoreDocumentImage();
+        }
+
+        function closeCameraModal(e) {
+            if (e) { e.preventDefault(); e.stopPropagation(); }
+            stopCameraStream();
+            document.getElementById('cameraModal').classList.add('hidden');
+        }
+
+        function triggerNativeCameraFallback(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            const input = document.getElementById('nativeCameraInput');
+            input.value = '';
+            input.click();
+        }
+
+        function triggerModalFilePicker(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            const input = document.getElementById('modalFileInput');
+            input.value = '';
+            input.click();
+        }
+
+        /* =========================================================================
+         * Step 1: Upload & Realistic Photographed Sample Document Generator
+         * ========================================================================= */
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const cameraInput = document.getElementById('cameraInput');
+        const nativeCameraInput = document.getElementById('nativeCameraInput');
+        const modalFileInput = document.getElementById('modalFileInput');
+
+        dropZone.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            fileInput.click();
+        });
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-blue-500', 'bg-blue-50/40');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-blue-500', 'bg-blue-50/40');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-blue-500', 'bg-blue-50/40');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                handleImageFile(e.dataTransfer.files[0]);
+            }
+        });
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleImageFile(e.target.files[0]);
+                fileInput.value = '';
+            }
+        });
+        cameraInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleImageFile(e.target.files[0]);
+                cameraInput.value = '';
+            }
+        });
+        nativeCameraInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleImageFile(e.target.files[0], true);
+            }
+            nativeCameraInput.value = '';
+        });
+        modalFileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                handleImageFile(e.target.files[0], true);
+            }
+            modalFileInput.value = '';
+        });
+
+        function handleImageFile(file, autoRestoreFromModal = false) {
+            if (!file.type.startsWith('image/')) {
+                showToast('JPG, PNG, WEBP 형식의 이미지 파일만 선택할 수 있습니다.', 'error');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 2048;
+                    let w = img.width, h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        const r = Math.min(maxDim / w, maxDim / h);
+                        w = Math.round(w * r);
+                        h = Math.round(h * r);
+                    }
+                    const c = document.createElement('canvas');
+                    c.width = w; c.height = h;
+                    c.getContext('2d').drawImage(img, 0, 0, w, h);
+                    const dataUrl = c.toDataURL('image/jpeg', 0.94);
+                    setReadyImage(dataUrl, 'image/jpeg');
+                    if (autoRestoreFromModal) {
+                        closeCameraModal();
+                        restoreDocumentImage();
+                    }
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function setReadyImage(dataUrl, mime, isPerspectiveResult = false) {
+            if (!isPerspectiveResult) {
+                rawUploadedDataUrl = dataUrl;
+                perspCorners = [];
+                isManualPerspectiveApplied = false;
+            } else {
+                isManualPerspectiveApplied = true;
+            }
+            uploadedDataUrl = dataUrl;
+            uploadedMime = mime;
+            uploadedBase64 = dataUrl.split(',')[1];
+            document.getElementById('readyPreviewImg').src = dataUrl;
+            document.getElementById('originalPhotoImg').src = rawUploadedDataUrl || dataUrl;
+            document.getElementById('sliderBeforeImg').src = dataUrl;
+
+            const badge = document.getElementById('perspectiveAppliedBadge');
+            if (badge) badge.classList.toggle('hidden', !isPerspectiveResult);
+
+            document.getElementById('readyCard').classList.remove('hidden');
+            document.getElementById('readyCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        /**
+         * Generates a realistic photographed Korean Notice with a custom logo icon,
+         * precise line-spaced body, table, check-icon list, and red seal stamp.
+         */
+        function loadSampleDocument() {
+            const docW = 820, docH = 1160;
+            const doc = document.createElement('canvas');
+            doc.width = docW; doc.height = docH;
+            const ctx = doc.getContext('2d');
+
+            // Slightly warm off-white paper
+            ctx.fillStyle = '#f3efe6';
+            ctx.fillRect(0, 0, docW, docH);
+
+            // Custom Emblem Logo Icon (Top Left)
+            ctx.fillStyle = '#1d4ed8';
+            ctx.beginPath();
+            ctx.roundRect(72, 68, 44, 44, 10);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(84, 96); ctx.lineTo(94, 80); ctx.lineTo(104, 96);
+            ctx.moveTo(88, 92); ctx.lineTo(100, 92);
+            ctx.stroke();
+
+            // Organization Header
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 18px "Noto Sans KR", sans-serif';
+            ctx.fillText('한빛스마트빌딩 시설관리단', 128, 88);
+            ctx.fillStyle = '#475569';
+            ctx.font = '13px "Noto Sans KR", sans-serif';
+            ctx.fillText('문서번호: 시설 제2026-109호  |  시행일자: 2026. 12. 10.', 128, 109);
+
+            // Header Divider
+            ctx.strokeStyle = '#1e3a8a';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(72, 128); ctx.lineTo(docW - 72, 128); ctx.stroke();
+
+            // Title
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 28px "Noto Serif KR", serif';
+            ctx.fillText('2026년 동절기 설비 정기 점검 안내', docW / 2, 190);
+            ctx.textAlign = 'left';
+
+            // Body with precise line spacing
+            ctx.fillStyle = '#1e293b';
+            ctx.font = '16px "Noto Serif KR", serif';
+            const bodyLines = [
+                '입주자 여러분의 무궁한 발전을 기원합니다.',
+                '안전한 동절기 건물 운영을 위하여 아래와 같이 냉난방 및 소방 설비 정기 점검을',
+                '실시하오니 원활한 점검이 이루어질 수 있도록 협조 부탁드립니다.'
+            ];
+            bodyLines.forEach((line, i) => ctx.fillText(line, 72, 248 + i * 30));
+
+            // Section 1
+            ctx.fillStyle = '#1e3a8a';
+            ctx.font = 'bold 17px "Noto Sans KR", sans-serif';
+            ctx.fillText('1. 구역별 점검 일정', 72, 372);
+
+            // Table
+            const tx = 72, ty = 390, tw = docW - 144;
+            const colW = [145, 275, 256];
+            const rowH = 44;
+            const rows = [
+                ['구분', '점검 일시', '대상 구역'],
+                ['1차 점검', '2026. 12. 14.(월) 10:00 ~ 15:00', '지상 1층 ~ 5층 전 호실'],
+                ['2차 점검', '2026. 12. 15.(화) 10:00 ~ 15:00', '지상 6층 ~ 10층 전 호실'],
+                ['기계실', '2026. 12. 16.(수) 09:00 ~ 12:00', '지하 1~2층 공용 설비']
+            ];
+            rows.forEach((row, r) => {
+                const y = ty + r * rowH;
+                if (r === 0) {
+                    ctx.fillStyle = '#dbeafe';
+                    ctx.fillRect(tx, y, tw, rowH);
+                }
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(tx, y, tw, rowH);
+                let cx = tx;
+                row.forEach((cell, c) => {
+                    if (c > 0) {
+                        ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, y + rowH); ctx.stroke();
+                    }
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = r === 0 ? 'bold 14px "Noto Sans KR", sans-serif' : '14px "Noto Sans KR", sans-serif';
+                    ctx.textAlign = c === 0 ? 'center' : 'left';
+                    ctx.fillText(cell, c === 0 ? cx + colW[c] / 2 : cx + 14, y + 27);
+                    cx += colW[c];
+                });
+            });
+            ctx.textAlign = 'left';
+
+            // Section 2 with Check Icons
+            ctx.fillStyle = '#1e3a8a';
+            ctx.font = 'bold 17px "Noto Sans KR", sans-serif';
+            ctx.fillText('2. 협조 사항', 72, 622);
+
+            const checks = [
+                '점검 시간 중 약 20분간 온수 및 난방 공급이 일시 중단될 수 있습니다.',
+                '호실 내 감지기 점검을 위해 전문 기사가 방문하오니 출입 협조 바랍니다.',
+                '문의 사항은 관리사무소 시설팀(053-123-4567)으로 연락해 주십시오.'
+            ];
+            checks.forEach((text, i) => {
+                const cy = 660 + i * 36;
+                // Blue Check Circle Icon
+                ctx.fillStyle = '#2563eb';
+                ctx.beginPath();
+                ctx.arc(84, cy - 5, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(80, cy - 5); ctx.lineTo(83, cy - 2); ctx.lineTo(89, cy - 9);
+                ctx.stroke();
+
+                ctx.fillStyle = '#1e293b';
+                ctx.font = '15px "Noto Sans KR", sans-serif';
+                ctx.fillText(text, 104, cy);
+            });
+
+            // Footer Date & Signature + Red Seal
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '17px "Noto Serif KR", serif';
+            ctx.fillText('2026년 12월 10일', docW / 2, 920);
+            ctx.font = 'bold 22px "Noto Serif KR", serif';
+            ctx.fillText('한빛스마트빌딩 관리사무소장', docW / 2, 972);
+
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(docW / 2 + 142, 942, 44, 44);
+            ctx.fillStyle = '#dc2626';
+            ctx.font = 'bold 13px "Noto Serif KR", serif';
+            ctx.fillText('관리', docW / 2 + 164, 961);
+            ctx.fillText('소장', docW / 2 + 164, 978);
+
+            // Render onto a wooden desk background with tilt, shadow & subtle noise
+            const photoW = 960, photoH = 1280;
+            const photo = document.createElement('canvas');
+            photo.width = photoW; photo.height = photoH;
+            const pctx = photo.getContext('2d');
+
+            pctx.fillStyle = '#6e5d4f';
+            pctx.fillRect(0, 0, photoW, photoH);
+
+            pctx.save();
+            pctx.translate(photoW / 2, photoH / 2);
+            pctx.rotate(-0.028);
+            pctx.shadowColor = 'rgba(0,0,0,0.4)';
+            pctx.shadowBlur = 28;
+            pctx.drawImage(doc, -docW / 2, -docH / 2);
+            pctx.restore();
+
+            // Diagonal indoor shadow
+            const grad = pctx.createLinearGradient(0, 0, photoW, photoH);
+            grad.addColorStop(0, 'rgba(255, 250, 235, 0.06)');
+            grad.addColorStop(0.55, 'rgba(20, 15, 10, 0.04)');
+            grad.addColorStop(1, 'rgba(15, 10, 5, 0.30)');
+            pctx.fillStyle = grad;
+            pctx.fillRect(0, 0, photoW, photoH);
+
+            setReadyImage(photo.toDataURL('image/jpeg', 0.92), 'image/jpeg');
+            showToast('샘플 문서 사진이 준비되었습니다. AI 원본 이미지 복원 시작 버튼을 눌러보세요.');
+        }
+
+        /* =========================================================================
+         * Step 2: Auto 4-Corner Detection + Gemini Image-to-Image Direct Restoration
+         * ========================================================================= */
+        async function callGeminiWithBackoff(endpoint, payload, maxRetries = 3) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const res = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (res.ok) return await res.json();
+                    if ((res.status === 429 || res.status >= 500) && attempt < maxRetries) {
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    const txt = await res.text();
+                    throw new Error(`API 오류 (${res.status}): ${txt.slice(0, 140)}`);
+                } catch (err) {
+                    if (attempt < maxRetries) {
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                        continue;
+                    }
+                    throw err;
+                }
+            }
+        }
+
+        /**
+         * Automatically detects the 4 outer corners of the photographed document using
+         * Gemini Vision structured JSON output, then applies 2D Homography warping so
+         * even heavily angled/trapezoidal photos arrive flat before AI image restoration.
+         */
+        async function autoDetectAndWarpDocument(dataUrl, base64, mime) {
+            const payload = {
+                contents: [{
+                    role: 'user',
+                    parts: [
+                        {
+                            text: `Analyze this document photo and locate the exact 4 outer corners of the physical paper sheet (or document plane aligned to its printed text rows and vertical columns) in normalized coordinates from 0 to 1000 (x: left 0 to right 1000, y: top 0 to bottom 1000).
+- topLeft: top-left corner of the paper/document plane
+- topRight: top-right corner of the paper/document plane
+- bottomRight: bottom-right corner of the paper/document plane
+- bottomLeft: bottom-left corner of the paper/document plane
+- needsPerspectiveWarp: true if the paper is photographed at ANY camera angle, tilted, has trapezoidal narrowing/widening (top wider than bottom or vice versa), or has leaning vertical columns/margins; false ONLY if the image is already a perfectly flat orthogonal 2D scan with strictly horizontal rows and strictly vertical columns.
+Never cut off any text; if an edge is slightly outside the frame, clamp to 0 or 1000.`
+                        },
+                        {
+                            inlineData: { mimeType: mime, data: base64 }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: {
+                            needsPerspectiveWarp: { type: 'BOOLEAN' },
+                            topLeft: {
+                                type: 'OBJECT',
+                                properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } },
+                                required: ['x', 'y']
+                            },
+                            topRight: {
+                                type: 'OBJECT',
+                                properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } },
+                                required: ['x', 'y']
+                            },
+                            bottomRight: {
+                                type: 'OBJECT',
+                                properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } },
+                                required: ['x', 'y']
+                            },
+                            bottomLeft: {
+                                type: 'OBJECT',
+                                properties: { x: { type: 'NUMBER' }, y: { type: 'NUMBER' } },
+                                required: ['x', 'y']
+                            }
+                        },
+                        required: ['needsPerspectiveWarp', 'topLeft', 'topRight', 'bottomRight', 'bottomLeft']
+                    }
+                }
+            };
+
+            const res = await callGeminiWithBackoff(GEMINI_VISION_ENDPOINT, payload, 1);
+            const rawText = res?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) return null;
+
+            const parsed = JSON.parse(rawText);
+            if (!parsed || !parsed.needsPerspectiveWarp) return null;
+
+            const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) / 1000));
+            const corners = [
+                { x: clamp01(parsed.topLeft.x), y: clamp01(parsed.topLeft.y) },
+                { x: clamp01(parsed.topRight.x), y: clamp01(parsed.topRight.y) },
+                { x: clamp01(parsed.bottomRight.x), y: clamp01(parsed.bottomRight.y) },
+                { x: clamp01(parsed.bottomLeft.x), y: clamp01(parsed.bottomLeft.y) }
+            ];
+
+            // Validate convex quadrilateral and reasonable area (> 15% of frame)
+            const cross = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            for (let i = 0; i < 4; i++) {
+                if (cross(corners[i], corners[(i + 1) % 4], corners[(i + 2) % 4]) <= 0) {
+                    return null;
+                }
+            }
+            const area = 0.5 * Math.abs(
+                corners[0].x * corners[1].y - corners[1].x * corners[0].y +
+                corners[1].x * corners[2].y - corners[2].x * corners[1].y +
+                corners[2].x * corners[3].y - corners[3].x * corners[2].y +
+                corners[3].x * corners[0].y - corners[0].x * corners[3].y
+            );
+            if (area < 0.15) return null;
+
+            // Skip warp if corners are already flush with all 4 image edges
+            const alreadyFlush =
+                corners[0].x < 0.02 && corners[0].y < 0.02 &&
+                corners[1].x > 0.98 && corners[1].y < 0.02 &&
+                corners[2].x > 0.98 && corners[2].y > 0.98 &&
+                corners[3].x < 0.02 && corners[3].y > 0.98;
+            if (alreadyFlush) return null;
+
+            // Save auto-detected corners so user can inspect/tweak them in 4-point modal if desired
+            perspCorners = corners;
+
+            const img = await new Promise((resolve, reject) => {
+                const el = new Image();
+                el.onload = () => resolve(el);
+                el.onerror = reject;
+                el.src = dataUrl;
+            });
+
+            const warpedDataUrl = warpImageWithCorners(img, corners);
+            return {
+                dataUrl: warpedDataUrl,
+                base64: warpedDataUrl.split(',')[1],
+                mime: 'image/jpeg'
+            };
+        }
+
+        function buildRestorationPrompt() {
+            const basePrompt = `당신은 최고 수준의 문서 기하학 평탄화(Dewarping) 및 인쇄 원본 복원 전문가입니다.
+입력된 문서를 방금 PDF 파일에서 디지털 내보내기(Export)한 것처럼 완벽하게 평평하고 순백색인 2D A4 문서 이미지로 복원하세요.
+
+[1순위 필수 조건 - 완벽한 직각 정렬(수평 0.0° · 수직 90.0°) & 순백(#FFFFFF) 배경]
+1. 종이 배경은 회색이나 미색·그림자 기운이 단 1%도 섞이지 않은 완벽한 순백색(RGB 255, 255, 255 / #FFFFFF)이어야 하며, 바깥쪽 책상·테두리·그림자를 일절 남기지 마세요.
+2. 카메라 각도로 인한 전체 기울어짐, 사다리꼴 원근 왜곡(상하 폭 차이), 수직 열 쏠림, 구겨짐·휘어짐을 100% 제거하세요.
+3. 모든 글자 줄과 가로선은 완벽한 수평 0.0°여야 하며, 좌측 항목 열·체크박스(□)·우측 확인란(내가/보호자/□ 등)·표 세로선은 위에서 아래까지 동일한 수직선(90.0° 직각) 위에 반듯하게 일렬로 정렬되어야 합니다.
+
+[2순위 필수 조건 - 한글 글자·아이콘 100% 정확한 원본 보존]
+4. 문서의 모든 한글·영문·숫자 글자는 자음·모음 하나도 뭉개지거나 다른 글자로 변형(오타 생성)되지 않도록 원본 글자를 그대로 또렷하고 정확하게 복원하세요.
+5. 글씨체, 행간격, 자간, 문단 구성, 아이콘, 로고, 도장의 모양과 상대적 위치는 임의로 바꾸지 말고 원본 그대로 유지하며, 레이저 프린터 출력물처럼 선명하게 복원하세요.`;
+            let presetAdd = '';
+            if (currentPreset === 'preserve') {
+                presetAdd = '\n[프리셋: 원본 최대 보존] 원본의 모든 컬러 색상(로고, 아이콘, 빨간 도장, 파란 글씨 등)과 행간격을 그대로 보존하면서 배경만 완벽한 순백색(#FFFFFF)으로 만드세요.';
+            } else if (currentPreset === 'sharp') {
+                presetAdd = '\n[프리셋: 초선명 문서 복원] 배경은 완전한 순백(#FFFFFF)으로 만들고, 흐릿한 글자와 얇은 표 테두리 선을 고해상도 레이저 프린터 출력물처럼 또렷하게 복원하세요.';
+            } else if (currentPreset === 'bw') {
+                presetAdd = '\n[프리셋: 흑백 인쇄물 복원] 컬러 노이즈를 모두 제거하고 완벽한 순백(#FFFFFF) 배경 위에 진한 검정 잉크로 인쇄된 깔끔한 흑백 레이저 문서로 복원하세요.';
+            }
+
+            const custom = (document.getElementById('customPromptInput')?.value || '').trim();
+            const customAdd = custom ? `\n[사용자 추가 요청] ${custom}` : '';
+
+            return basePrompt + presetAdd + customAdd;
+        }
+
+        async function restoreDocumentImage() {
+            if (!uploadedBase64) {
+                showToast('먼저 문서 사진을 선택해 주세요.', 'error');
+                return;
+            }
+
+            setActiveStep(2);
+            showLoading('AI 원스톱 정밀 복원 중', [
+                '1. 문서 네 모서리 자동 감지 및 각도·원근 왜곡 평탄화 중...',
+                '2. 원본 글꼴·아이콘 보존 및 순백(#FFFFFF) 문서 복원 중...',
+                '3. 자동 수평(0.0°) 보정·회색 배경 제거 및 A4 여백 정렬 중...'
+            ]);
+
+            let inputBase64 = uploadedBase64;
+            let inputMime = uploadedMime;
+            let autoWarped = false;
+
+            // Step 2-A: Automatic 4-Corner Perspective Unwarp (if user didn't already warp manually)
+            if (!isManualPerspectiveApplied) {
+                try {
+                    const warped = await autoDetectAndWarpDocument(uploadedDataUrl, uploadedBase64, uploadedMime);
+                    if (warped) {
+                        inputBase64 = warped.base64;
+                        inputMime = warped.mime;
+                        autoWarped = true;
+                        document.getElementById('sliderBeforeImg').src = warped.dataUrl;
+                    }
+                } catch (_err) {
+                    // Gracefully proceed with original photo if corner detection fails
+                }
+            }
+
+            const payload = {
+                contents: [{
+                    role: 'user',
+                    parts: [
+                        { text: buildRestorationPrompt() },
+                        {
+                            inlineData: {
+                                mimeType: inputMime,
+                                data: inputBase64
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseModalities: ['TEXT', 'IMAGE'],
+                    imageConfig: { aspectRatio: '3:4' }
+                }
+            };
+
+            try {
+                const result = await callGeminiWithBackoff(GEMINI_IMAGE_ENDPOINT, payload, 3);
+                const imagePart = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+                if (!imagePart || !imagePart.inlineData?.data) {
+                    throw new Error('AI 응답에서 복원된 이미지를 찾지 못했습니다. 다시 시도해 주세요.');
+                }
+
+                const mime = imagePart.inlineData.mimeType || 'image/png';
+                const restoredUrl = `data:${mime};base64,${imagePart.inlineData.data}`;
+
+                const img = new Image();
+                img.onload = () => {
+                    restoredRawImg = img;
+
+                    // Pre-clean gray paper tint before measuring horizontal skew & vertical column geometry
+                    const cleanForMeasure = normalizeWhiteBackground(img, 65, 25);
+                    deskewAngleDeg = detectSkewAngle(cleanForMeasure);
+                    const leveledForVert = createRotatedCanvas(cleanForMeasure, deskewAngleDeg, 0);
+                    const vertGeom = detectVerticalGeometry(leveledForVert);
+                    keystoneDeg = vertGeom.keystoneDeg;
+                    verticalTiltDeg = vertGeom.verticalTiltDeg;
+
+                    syncDeskewUI();
+                    updateStraightenedImage();
+
+                    document.getElementById('uploadSection').classList.add('hidden');
+                    document.getElementById('workspaceSection').classList.remove('hidden');
+                    document.getElementById('newDocBtn').classList.remove('hidden');
+
+                    setActiveStep(3);
+                    resetAutoMargin(false, false);
+                    setViewMode(viewMode);
+                    hideLoading();
+
+                    const extras = [];
+                    if (autoWarped) extras.push('자동 원근 평탄화');
+                    if (Math.abs(deskewAngleDeg) >= 0.15) extras.push(`수평(${deskewAngleDeg > 0 ? '+' : ''}${deskewAngleDeg.toFixed(1)}°)`);
+                    if (Math.abs(keystoneDeg) >= 0.15 || Math.abs(verticalTiltDeg) >= 0.15) extras.push('수직 열·사다리꼴 직각 보정');
+                    extras.push('순백 배경·여백 자동 정렬');
+                    showToast(`복원 완료! (${extras.join(' · ')})`);
+                };
+                img.onerror = () => {
+                    hideLoading();
+                    showErrorModal('복원된 이미지를 렌더링하는 중 오류가 발생했습니다.');
+                };
+                img.src = restoredUrl;
+            } catch (err) {
+                hideLoading();
+                showErrorModal(`AI 이미지 복원에 실패했습니다. (${err.message})`);
+            }
+        }
+
+        /* =========================================================================
+         * Step 3: Pure-White Background Normalization + Auto-Deskew + Tight A4 Auto-Margin
+         * ========================================================================= */
+        /**
+         * Eliminates gray paper cast & uneven residual illumination by estimating a smooth
+         * local paper-white background map, dividing out the gray tint, and snapping neutral
+         * paper tones cleanly to exact #FFFFFF (255, 255, 255) while preserving colored graphics
+         * and sharp anti-aliased text edges.
+         */
+        function normalizeWhiteBackground(source, whitenPct = 65, contrastPct = 25) {
+            const w = source.naturalWidth || source.width;
+            const h = source.naturalHeight || source.height;
+
+            const out = document.createElement('canvas');
+            out.width = w;
+            out.height = h;
+            const ctx = out.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(source, 0, 0, w, h);
+
+            if (whitenPct <= 0 && contrastPct <= 0) return out;
+
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const d = imgData.data;
+
+            // 1. Estimate local paper background RGB on a coarse grid (ignores dark text & saturated graphics)
+            const gridW = 32;
+            const gridH = Math.max(16, Math.round(gridW * (h / w)));
+            const cellW = w / gridW;
+            const cellH = h / gridH;
+
+            // Global paper-white fallback (average of bright low-saturation pixels)
+            let gR = 0, gG = 0, gB = 0, gCnt = 0;
+            const stepGlobal = Math.max(2, Math.floor(Math.min(w, h) / 180));
+            for (let y = 0; y < h; y += stepGlobal) {
+                for (let x = 0; x < w; x += stepGlobal) {
+                    const idx = (y * w + x) * 4;
+                    const r = d[idx], g = d[idx + 1], b = d[idx + 2];
+                    const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+                    const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+                    if (minC > 165 && (maxC - minC) < 42) {
+                        gR += r; gG += g; gB += b; gCnt++;
+                    }
+                }
+            }
+            const fallbackR = gCnt > 20 ? gR / gCnt : 245;
+            const fallbackG = gCnt > 20 ? gG / gCnt : 245;
+            const fallbackB = gCnt > 20 ? gB / gCnt : 245;
+
+            const bgSmall = document.createElement('canvas');
+            bgSmall.width = gridW;
+            bgSmall.height = gridH;
+            const bgSmallCtx = bgSmall.getContext('2d');
+            const bgSmallData = bgSmallCtx.createImageData(gridW, gridH);
+            const bd = bgSmallData.data;
+
+            for (let gy = 0; gy < gridH; gy++) {
+                const y0 = Math.floor(gy * cellH);
+                const y1 = Math.min(h, Math.floor((gy + 1) * cellH));
+                for (let gx = 0; gx < gridW; gx++) {
+                    const x0 = Math.floor(gx * cellW);
+                    const x1 = Math.min(w, Math.floor((gx + 1) * cellW));
+
+                    let sR = 0, sG = 0, sB = 0, cnt = 0;
+                    const syStep = Math.max(1, Math.floor((y1 - y0) / 8));
+                    const sxStep = Math.max(1, Math.floor((x1 - x0) / 8));
+                    for (let y = y0; y < y1; y += syStep) {
+                        for (let x = x0; x < x1; x += sxStep) {
+                            const idx = (y * w + x) * 4;
+                            const r = d[idx], g = d[idx + 1], b = d[idx + 2];
+                            const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+                            const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+                            if (minC > 165 && (maxC - minC) < 42) {
+                                sR += r; sG += g; sB += b; cnt++;
+                            }
+                        }
+                    }
+
+                    const bIdx = (gy * gridW + gx) * 4;
+                    if (cnt >= 4) {
+                        bd[bIdx]     = Math.round(sR / cnt);
+                        bd[bIdx + 1] = Math.round(sG / cnt);
+                        bd[bIdx + 2] = Math.round(sB / cnt);
+                    } else {
+                        bd[bIdx]     = Math.round(fallbackR);
+                        bd[bIdx + 1] = Math.round(fallbackG);
+                        bd[bIdx + 2] = Math.round(fallbackB);
+                    }
+                    bd[bIdx + 3] = 255;
+                }
+            }
+            bgSmallCtx.putImageData(bgSmallData, 0, 0);
+
+            // Upscale background map smoothly to full resolution
+            const bgFull = document.createElement('canvas');
+            bgFull.width = w;
+            bgFull.height = h;
+            const bgFullCtx = bgFull.getContext('2d', { willReadFrequently: true });
+            bgFullCtx.imageSmoothingEnabled = true;
+            bgFullCtx.imageSmoothingQuality = 'high';
+            bgFullCtx.drawImage(bgSmall, 0, 0, w, h);
+            const bgD = bgFullCtx.getImageData(0, 0, w, h).data;
+
+            // 2. Illumination division + Smooth Pure-White Clipping + Gentle Contrast
+            const whitenStrength = whitenPct / 100; // 0..1
+            // At 65%: whiteClip ~ 215, transition starts ~ 188 -> all neutral gray paper snaps cleanly to #FFFFFF
+            const whiteClip = 252 - whitenStrength * 58;
+            const rampStart = Math.max(120, whiteClip - 28);
+            const rampSpan = Math.max(1, whiteClip - rampStart);
+            const contrastFactor = 1 + (contrastPct * 0.0055);
+
+            for (let i = 0; i < d.length; i += 4) {
+                let r = d[i], g = d[i + 1], b = d[i + 2];
+
+                // Divide out local gray paper cast
+                if (whitenStrength > 0) {
+                    const bgR = Math.max(155, bgD[i]);
+                    const bgG = Math.max(155, bgD[i + 1]);
+                    const bgB = Math.max(155, bgD[i + 2]);
+                    const nr = Math.min(255, (r * 255) / bgR);
+                    const ng = Math.min(255, (g * 255) / bgG);
+                    const nb = Math.min(255, (b * 255) / bgB);
+                    r = r + (nr - r) * whitenStrength;
+                    g = g + (ng - g) * whitenStrength;
+                    b = b + (nb - b) * whitenStrength;
+                }
+
+                // Pure-white snapping for neutral low-saturation paper pixels
+                const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+                const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+                const sat = maxC - minC;
+                const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+                if (whitenStrength > 0 && sat < 32) {
+                    if (luma >= whiteClip) {
+                        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255;
+                        continue;
+                    } else if (luma > rampStart) {
+                        const t = (luma - rampStart) / rampSpan;
+                        const smoothT = t * t * (3 - 2 * t);
+                        r = r + (255 - r) * smoothT;
+                        g = g + (255 - g) * smoothT;
+                        b = b + (255 - b) * smoothT;
+                    }
+                }
+
+                // Ink clarity / contrast boost
+                if (contrastPct > 0) {
+                    r = (r - 128) * contrastFactor + 128;
+                    g = (g - 128) * contrastFactor + 128;
+                    b = (b - 128) * contrastFactor + 128;
+                }
+
+                d[i]     = r < 0 ? 0 : (r > 255 ? 255 : r);
+                d[i + 1] = g < 0 ? 0 : (g > 255 ? 255 : g);
+                d[i + 2] = b < 0 ? 0 : (b > 255 ? 255 : b);
+            }
+
+            ctx.putImageData(imgData, 0, 0);
+            return out;
+        }
+
+        /**
+         * Detects residual document tilt using high-resolution horizontal projection profile variance.
+         * Returns the exact canvas rotation angle (in degrees) needed to make lines 0.0° horizontal.
+         */
+        function detectSkewAngle(source) {
+            const srcW = source.naturalWidth || source.width;
+            const srcH = source.naturalHeight || source.height;
+            const scanW = Math.min(720, srcW);
+            const scale = scanW / srcW;
+            const scanH = Math.max(1, Math.round(srcH * scale));
+
+            const off = document.createElement('canvas');
+            off.width = scanW;
+            off.height = scanH;
+            const ctx = off.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(source, 0, 0, scanW, scanH);
+
+            const data = ctx.getImageData(0, 0, scanW, scanH).data;
+            const cx = scanW / 2;
+            const cy = scanH / 2;
+            const ptsX = [];
+            const ptsY = [];
+
+            const marginX = Math.floor(scanW * 0.03);
+            const marginY = Math.floor(scanH * 0.03);
+            for (let y = marginY; y < scanH - marginY; y += 2) {
+                for (let x = marginX; x < scanW - marginX; x += 2) {
+                    const idx = (y * scanW + x) * 4;
+                    const luma = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+                    if (luma < 195) {
+                        ptsX.push(x - cx);
+                        ptsY.push(y - cy);
+                    }
+                }
+            }
+
+            if (ptsX.length < 120) return 0;
+
+            const diag = Math.ceil(Math.hypot(scanW, scanH));
+            const halfDiag = Math.floor(diag / 2);
+            const hist = new Int32Array(diag + 2);
+
+            const scoreAngle = (deg) => {
+                hist.fill(0);
+                const rad = (deg * Math.PI) / 180;
+                const sin = Math.sin(rad);
+                const cos = Math.cos(rad);
+                for (let i = 0; i < ptsX.length; i++) {
+                    const ry = Math.round(ptsX[i] * sin + ptsY[i] * cos) + halfDiag;
+                    if (ry >= 0 && ry < diag) hist[ry]++;
+                }
+                let score = 0;
+                for (let i = 0; i < diag; i++) {
+                    const v = hist[i];
+                    if (v > 0) score += v * v;
+                }
+                return score;
+            };
+
+            const zeroScore = scoreAngle(0);
+            let bestAngle = 0;
+            let bestScore = zeroScore;
+
+            // Coarse search: -10° to +10° in 0.4° steps
+            for (let deg = -10.0; deg <= 10.01; deg += 0.4) {
+                const s = scoreAngle(deg);
+                if (s > bestScore) {
+                    bestScore = s;
+                    bestAngle = deg;
+                }
+            }
+
+            // Fine search: +-0.5° around bestAngle in 0.05° steps
+            const center = bestAngle;
+            for (let deg = center - 0.5; deg <= center + 0.501; deg += 0.05) {
+                const s = scoreAngle(deg);
+                if (s > bestScore) {
+                    bestScore = s;
+                    bestAngle = deg;
+                }
+            }
+
+            if (bestScore < zeroScore * 1.0015 || Math.abs(bestAngle) < 0.1) {
+                return 0;
+            }
+            return Math.round(bestAngle * 10) / 10;
+        }
+
+        /**
+         * Helper: Rotates a source image/canvas by angleDeg with optional white padding ratio.
+         */
+        function createRotatedCanvas(source, angleDeg, padRatio = 0.06) {
+            const w = source.naturalWidth || source.width;
+            const h = source.naturalHeight || source.height;
+            const rad = (angleDeg * Math.PI) / 180;
+            const absCos = Math.abs(Math.cos(rad));
+            const absSin = Math.abs(Math.sin(rad));
+            const padX = Math.round(w * padRatio);
+            const padY = Math.round(h * padRatio);
+            const outW = Math.round(w * absCos + h * absSin) + padX * 2;
+            const outH = Math.round(w * absSin + h * absCos) + padY * 2;
+
+            const c = document.createElement('canvas');
+            c.width = outW;
+            c.height = outH;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, outW, outH);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.translate(outW / 2, outH / 2);
+            ctx.rotate(rad);
+            ctx.drawImage(source, -w / 2, -h / 2);
+            return c;
+        }
+
+        /**
+         * Detects vertical column lean & trapezoidal keystone convergence by extracting
+         * left and right printed margin anchors across vertical bands and fitting robust
+         * Theil-Sen + inlier-OLS lines, then extrapolating exact slopes to canvas edges.
+         */
+        function detectVerticalGeometry(source) {
+            const srcW = source.naturalWidth || source.width;
+            const srcH = source.naturalHeight || source.height;
+            const scanW = Math.min(720, srcW);
+            const scale = scanW / srcW;
+            const scanH = Math.max(1, Math.round(srcH * scale));
+
+            const off = document.createElement('canvas');
+            off.width = scanW;
+            off.height = scanH;
+            const ctx = off.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(source, 0, 0, scanW, scanH);
+
+            const data = ctx.getImageData(0, 0, scanW, scanH).data;
+            const rowLeft = new Int32Array(scanH).fill(-1);
+            const rowRight = new Int32Array(scanH).fill(-1);
+
+            let minX = scanW, maxX = 0, minY = scanH, maxY = 0;
+            const isInk = (x, y) => {
+                const idx = (y * scanW + x) * 4;
+                const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+                const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                return luma < 205 || sat > 32;
+            };
+
+            // Find clean leftmost & rightmost ink per row (requires 2 nearby ink pixels to ignore stray dust)
+            for (let y = 3; y < scanH - 3; y++) {
+                let lx = -1, rx = -1;
+                for (let x = 3; x < scanW - 5; x++) {
+                    if (isInk(x, y) && (isInk(x + 1, y) || isInk(x + 2, y))) {
+                        lx = x;
+                        break;
+                    }
+                }
+                if (lx !== -1) {
+                    for (let x = scanW - 4; x >= lx + 2; x--) {
+                        if (isInk(x, y) && (isInk(x - 1, y) || isInk(x - 2, y))) {
+                            rx = x;
+                            break;
+                        }
+                    }
+                }
+                if (lx !== -1 && rx !== -1) {
+                    rowLeft[y] = lx;
+                    rowRight[y] = rx;
+                    if (lx < minX) minX = lx;
+                    if (rx > maxX) maxX = rx;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+
+            const contentW = maxX - minX;
+            const contentH = maxY - minY;
+            if (contentW < scanW * 0.25 || contentH < scanH * 0.25) {
+                return { keystoneDeg: 0, verticalTiltDeg: 0 };
+            }
+
+            // Skip top centered header/title area (top 14% of content) and divide body into 12 vertical bands
+            const bodyTop = minY + Math.round(contentH * 0.14);
+            const bodyBot = maxY - Math.round(contentH * 0.01);
+            const bodyH = Math.max(20, bodyBot - bodyTop);
+            const numBands = 12;
+            const bandH = bodyH / numBands;
+
+            const leftPts = [];
+            const rightPts = [];
+
+            for (let b = 0; b < numBands; b++) {
+                const y0 = Math.floor(bodyTop + b * bandH);
+                const y1 = Math.min(bodyBot, Math.floor(bodyTop + (b + 1) * bandH));
+
+                let bestL = scanW + 1, bestLY = -1;
+                let bestR = -1, bestRY = -1;
+
+                for (let y = y0; y <= y1; y++) {
+                    if (rowLeft[y] !== -1 && rowLeft[y] < bestL) {
+                        bestL = rowLeft[y];
+                        bestLY = y;
+                    }
+                    if (rowRight[y] !== -1 && rowRight[y] > bestR) {
+                        bestR = rowRight[y];
+                        bestRY = y;
+                    }
+                }
+                if (bestLY !== -1) leftPts.push({ x: bestL, y: bestLY });
+                if (bestRY !== -1) rightPts.push({ x: bestR, y: bestRY });
+            }
+
+            // Robust Theil-Sen median slope + inlier OLS refinement
+            const fitRobustMargin = (pts) => {
+                if (pts.length < 4) return { valid: false, slope: 0, meanX: 0 };
+                const slopes = [];
+                const minDy = bodyH * 0.22;
+                for (let i = 0; i < pts.length; i++) {
+                    for (let j = i + 1; j < pts.length; j++) {
+                        const dy = pts[j].y - pts[i].y;
+                        if (Math.abs(dy) >= minDy) {
+                            const m = (pts[j].x - pts[i].x) / dy;
+                            if (Math.abs(m) <= 0.22) slopes.push(m);
+                        }
+                    }
+                }
+                if (slopes.length < 3) return { valid: false, slope: 0, meanX: 0 };
+
+                slopes.sort((a, b) => a - b);
+                const medSlope = slopes[Math.floor(slopes.length / 2)];
+
+                const intercepts = pts.map(p => p.x - medSlope * p.y).sort((a, b) => a - b);
+                const medB = intercepts[Math.floor(intercepts.length / 2)];
+
+                // Select inliers lying within 2.2% of content width from the robust line
+                const tol = Math.max(4, contentW * 0.022);
+                const inliers = pts.filter(p => Math.abs(p.x - (medSlope * p.y + medB)) <= tol);
+
+                if (inliers.length < Math.max(4, Math.ceil(pts.length * 0.55))) {
+                    return { valid: false, slope: 0, meanX: 0 };
+                }
+
+                // Refine slope with ordinary least squares on inliers
+                let sumX = 0, sumY = 0;
+                for (const p of inliers) { sumX += p.x; sumY += p.y; }
+                const meanX = sumX / inliers.length;
+                const meanY = sumY / inliers.length;
+
+                let num = 0, den = 0;
+                for (const p of inliers) {
+                    const dy = p.y - meanY;
+                    num += (p.x - meanX) * dy;
+                    den += dy * dy;
+                }
+                const refinedSlope = den > 1e-6 ? num / den : medSlope;
+                return { valid: true, slope: refinedSlope, meanX };
+            };
+
+            const leftFit = fitRobustMargin(leftPts);
+            const rightFit = fitRobustMargin(rightPts);
+
+            if (!leftFit.valid && !rightFit.valid) {
+                return { keystoneDeg: 0, verticalTiltDeg: 0 };
+            }
+
+            // Extrapolate measured margin slopes linearly to full canvas edges x = 0 and x = scanW
+            let m0 = 0, mW = 0;
+            if (leftFit.valid && rightFit.valid && (rightFit.meanX - leftFit.meanX) >= scanW * 0.35) {
+                const dmDx = (rightFit.slope - leftFit.slope) / (rightFit.meanX - leftFit.meanX);
+                m0 = leftFit.slope - dmDx * leftFit.meanX;
+                mW = rightFit.slope + dmDx * (scanW - rightFit.meanX);
+            } else if (leftFit.valid) {
+                m0 = mW = leftFit.slope;
+            } else {
+                m0 = mW = rightFit.slope;
+            }
+
+            const deg0 = Math.atan(m0) * (180 / Math.PI);
+            const degW = Math.atan(mW) * (180 / Math.PI);
+
+            const clamp = (v, lim) => {
+                const r = Math.max(-lim, Math.min(lim, Math.round(v * 10) / 10));
+                return Math.abs(r) < 0.12 ? 0 : r;
+            };
+
+            return {
+                verticalTiltDeg: clamp((deg0 + degW) / 2, 7.5),
+                keystoneDeg: clamp((degW - deg0) / 2, 7.5)
+            };
+        }
+
+        /**
+         * Applies exact bilinear 2D Homography to correct trapezoidal keystone & vertical lean
+         * so left and right columns become strictly 90.0° vertical and parallel.
+         */
+        function warpCanvasVerticalGeometry(srcCanvas, kDeg, vtDeg) {
+            const w = srcCanvas.width;
+            const h = srcCanvas.height;
+            const mLeft = Math.tan(((vtDeg - kDeg) * Math.PI) / 180);
+            const mRight = Math.tan(((vtDeg + kDeg) * Math.PI) / 180);
+            const halfH = h / 2;
+
+            // Source quadrilateral corners whose left/right edges follow mLeft and mRight
+            const srcPts = [
+                { x: -mLeft * halfH, y: 0 },
+                { x: w - mRight * halfH, y: 0 },
+                { x: w + mRight * halfH, y: h },
+                { x: mLeft * halfH, y: h }
+            ];
+            const dstPts = [
+                { x: 0, y: 0 },
+                { x: w, y: 0 },
+                { x: w, y: h },
+                { x: 0, y: h }
+            ];
+
+            const H = solveHomography(dstPts, srcPts);
+            const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+            const srcData = srcCtx.getImageData(0, 0, w, h).data;
+
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = w;
+            outCanvas.height = h;
+            const outCtx = outCanvas.getContext('2d');
+            const outImgData = outCtx.createImageData(w, h);
+            const outD = outImgData.data;
+
+            for (let dy = 0; dy < h; dy++) {
+                for (let dx = 0; dx < w; dx++) {
+                    const denom = H[6] * dx + H[7] * dy + 1;
+                    const sx = (H[0] * dx + H[1] * dy + H[2]) / denom;
+                    const sy = (H[3] * dx + H[4] * dy + H[5]) / denom;
+
+                    const oIdx = (dy * w + dx) * 4;
+                    const x0 = Math.floor(sx);
+                    const y0 = Math.floor(sy);
+
+                    if (x0 >= 0 && x0 < w - 1 && y0 >= 0 && y0 < h - 1) {
+                        const fx = sx - x0;
+                        const fy = sy - y0;
+                        const w00 = (1 - fx) * (1 - fy);
+                        const w10 = fx * (1 - fy);
+                        const w01 = (1 - fx) * fy;
+                        const w11 = fx * fy;
+
+                        const i00 = (y0 * w + x0) * 4;
+                        const i10 = i00 + 4;
+                        const i01 = i00 + w * 4;
+                        const i11 = i01 + 4;
+
+                        outD[oIdx]     = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+                        outD[oIdx + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+                        outD[oIdx + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+                        outD[oIdx + 3] = 255;
+                    } else {
+                        outD[oIdx] = 255; outD[oIdx + 1] = 255; outD[oIdx + 2] = 255; outD[oIdx + 3] = 255;
+                    }
+                }
+            }
+            outCtx.putImageData(outImgData, 0, 0);
+            return outCanvas;
+        }
+
+        function syncDeskewUI() {
+            const badge = document.getElementById('deskewBadge');
+            if (badge) {
+                const hasVert = Math.abs(keystoneDeg) >= 0.1 || Math.abs(verticalTiltDeg) >= 0.1;
+                if (hasVert) {
+                    badge.textContent = '수평·수직 직각 보정됨';
+                } else if (Math.abs(deskewAngleDeg) >= 0.1) {
+                    const fmt = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}°`;
+                    badge.textContent = `수평 보정 ${fmt(deskewAngleDeg)}`;
+                } else {
+                    badge.textContent = '수평·수직 0.0°';
+                }
+            }
+        }
+
+        /**
+         * Rotates restoredRawImg by deskewAngleDeg, applies vertical keystone/tilt homography,
+         * and recomputes the tight content bounding box so margins stay balanced.
+         */
+        function updateStraightenedImage() {
+            if (!restoredRawImg) return;
+            const needsWarp = Math.abs(keystoneDeg) >= 0.05 || Math.abs(verticalTiltDeg) >= 0.05;
+            let c = createRotatedCanvas(restoredRawImg, deskewAngleDeg, needsWarp ? 0.08 : 0.01);
+            if (needsWarp) {
+                c = warpCanvasVerticalGeometry(c, keystoneDeg, verticalTiltDeg);
+            }
+
+            straightenedCanvas = c;
+            // Measure bounding box on pure-white normalized copy so gray border tint never skews margins
+            const cleanForBBox = normalizeWhiteBackground(straightenedCanvas, 65, 25);
+            detectedBBox = detectContentBoundingBox(cleanForBBox);
+        }
+
+        /**
+         * Scans a pure-white normalized canvas using row/column ink density
+         * (ignoring isolated 1-2px specks & outer 1.5% edge artifacts) so content
+         * is cropped tightly and placed symmetrically on A4.
+         */
+        function detectContentBoundingBox(source) {
+            const srcW = source.naturalWidth || source.width;
+            const srcH = source.naturalHeight || source.height;
+            const scanW = Math.min(600, srcW);
+            const scale = scanW / srcW;
+            const scanH = Math.max(1, Math.round(srcH * scale));
+
+            const off = document.createElement('canvas');
+            off.width = scanW;
+            off.height = scanH;
+            const ctx = off.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(source, 0, 0, scanW, scanH);
+
+            const data = ctx.getImageData(0, 0, scanW, scanH).data;
+            const rowInk = new Int32Array(scanH);
+            const colInk = new Int32Array(scanW);
+
+            const padEdgeX = Math.floor(scanW * 0.015);
+            const padEdgeY = Math.floor(scanH * 0.015);
+
+            for (let y = padEdgeY; y < scanH - padEdgeY; y++) {
+                for (let x = padEdgeX; x < scanW - padEdgeX; x++) {
+                    const idx = (y * scanW + x) * 4;
+                    const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+                    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                    if (luma < 232 || sat > 28) {
+                        rowInk[y]++;
+                        colInk[x]++;
+                    }
+                }
+            }
+
+            // Require at least 2 ink pixels in a row/col to ignore stray dust specks
+            const minPix = 2;
+            let minY = padEdgeY, maxY = scanH - padEdgeY - 1;
+            let minX = padEdgeX, maxX = scanW - padEdgeX - 1;
+
+            while (minY < maxY && rowInk[minY] < minPix) minY++;
+            while (maxY > minY && rowInk[maxY] < minPix) maxY--;
+            while (minX < maxX && colInk[minX] < minPix) minX++;
+            while (maxX > minX && colInk[maxX] < minPix) maxX--;
+
+            if ((maxX - minX) < scanW * 0.15 || (maxY - minY) < scanH * 0.15) {
+                return { x: 0, y: 0, w: srcW, h: srcH };
+            }
+
+            const bx = Math.max(0, Math.floor(minX / scale) - 3);
+            const by = Math.max(0, Math.floor(minY / scale) - 3);
+            const bw = Math.min(srcW - bx, Math.ceil((maxX - minX) / scale) + 6);
+            const bh = Math.min(srcH - by, Math.ceil((maxY - minY) / scale) + 6);
+            return { x: bx, y: by, w: bw, h: bh };
+        }
+
+        function resetAutoMargin(showNotice = true, recalcDeskew = true) {
+            if (recalcDeskew && restoredRawImg) {
+                const cleanForMeasure = normalizeWhiteBackground(restoredRawImg, 65, 25);
+                deskewAngleDeg = detectSkewAngle(cleanForMeasure);
+                const leveledForVert = createRotatedCanvas(cleanForMeasure, deskewAngleDeg, 0);
+                const vertGeom = detectVerticalGeometry(leveledForVert);
+                keystoneDeg = vertGeom.keystoneDeg;
+                verticalTiltDeg = vertGeom.verticalTiltDeg;
+                syncDeskewUI();
+                updateStraightenedImage();
+            }
+            renderFinalA4();
+            setZoomMode('fit');
+            if (showNotice) showToast('자동 수평·수직 직각 보정, 순백(#FFFFFF) 배경 및 15mm 표준 A4 여백으로 정렬되었습니다.');
+        }
+
+        /**
+         * Renders the pure-white normalized, deskewed & tightly-cropped AI-restored content
+         * centered symmetrically onto the 1240x1754 pure #FFFFFF A4 canvas.
+         */
+        function renderFinalA4() {
+            const source = straightenedCanvas || restoredRawImg;
+            if (!source || !detectedBBox) return;
+
+            const marginYmm = 15;
+            const marginXmm = 15;
+            const whitenPct = 65;
+            const contrastPct = 25;
+
+            // Apply pure-white background normalization & ink clarity first
+            const cleanedCanvas = normalizeWhiteBackground(source, whitenPct, contrastPct);
+
+            const canvas = document.getElementById('a4Canvas');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+            // 1. Pure #FFFFFF A4 Paper Background
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, A4_W, A4_H);
+
+            // 2. Compute printable box based on symmetric mm margins
+            const padX = Math.round(marginXmm * PX_PER_MM);
+            const padY = Math.round(marginYmm * PX_PER_MM);
+            const availW = Math.max(100, A4_W - padX * 2);
+            const availH = Math.max(100, A4_H - padY * 2);
+
+            const { x: sx, y: sy, w: sw, h: sh } = detectedBBox;
+            const fitScale = Math.min(availW / sw, availH / sh);
+            const drawW = Math.round(sw * fitScale);
+            const drawH = Math.round(sh * fitScale);
+            const drawX = Math.round((A4_W - drawW) / 2);
+            const drawY = Math.round((A4_H - drawH) / 2);
+
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(cleanedCanvas, sx, sy, sw, sh, drawX, drawY, drawW, drawH);
+        }
+
+        /* =========================================================================
+         * 4-Point Perspective Rectification (2D Homography Engine & Modal)
+         * ========================================================================= */
+        function openPerspectiveModal() {
+            const srcUrl = rawUploadedDataUrl || uploadedDataUrl;
+            if (!srcUrl) {
+                showToast('먼저 문서 사진을 선택해 주세요.', 'error');
+                return;
+            }
+            const modal = document.getElementById('perspectiveModal');
+            modal.classList.remove('hidden');
+
+            const img = new Image();
+            img.onload = () => {
+                perspImg = img;
+                if (perspCorners.length !== 4) {
+                    perspCorners = [
+                        { x: 0.08, y: 0.06 }, // Top-Left
+                        { x: 0.92, y: 0.06 }, // Top-Right
+                        { x: 0.92, y: 0.94 }, // Bottom-Right
+                        { x: 0.08, y: 0.94 }  // Bottom-Left
+                    ];
+                }
+                resizeAndDrawPerspectiveCanvas();
+            };
+            img.src = srcUrl;
+        }
+
+        function closePerspectiveModal() {
+            document.getElementById('perspectiveModal').classList.add('hidden');
+            draggingCornerIdx = -1;
+        }
+
+        function resetPerspectivePoints() {
+            perspCorners = [
+                { x: 0.08, y: 0.06 },
+                { x: 0.92, y: 0.06 },
+                { x: 0.92, y: 0.94 },
+                { x: 0.08, y: 0.94 }
+            ];
+            drawPerspectiveCanvas();
+        }
+
+        function resizeAndDrawPerspectiveCanvas() {
+            if (!perspImg) return;
+            const stage = document.getElementById('perspectiveStage');
+            const canvas = document.getElementById('perspectiveCanvas');
+            const maxW = Math.max(260, stage.clientWidth - 32);
+            const maxH = Math.max(260, stage.clientHeight - 32);
+            const scale = Math.min(maxW / perspImg.naturalWidth, maxH / perspImg.naturalHeight);
+            canvas.width = Math.round(perspImg.naturalWidth * scale);
+            canvas.height = Math.round(perspImg.naturalHeight * scale);
+            drawPerspectiveCanvas();
+        }
+
+        function drawPerspectiveCanvas() {
+            if (!perspImg) return;
+            const canvas = document.getElementById('perspectiveCanvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+
+            ctx.clearRect(0, 0, w, h);
+            ctx.drawImage(perspImg, 0, 0, w, h);
+
+            // Dim outside area slightly and highlight document polygon
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.beginPath();
+            perspCorners.forEach((pt, i) => {
+                const px = pt.x * w, py = pt.y * h;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            });
+            ctx.closePath();
+            ctx.save();
+            ctx.clip();
+            ctx.drawImage(perspImg, 0, 0, w, h);
+            ctx.restore();
+
+            // Polygon border
+            ctx.strokeStyle = '#3b82f6';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Draw 4 draggable handles
+            const labels = ['좌상', '우상', '우하', '좌하'];
+            perspCorners.forEach((pt, i) => {
+                const px = pt.x * w, py = pt.y * h;
+                const isActive = i === draggingCornerIdx;
+                ctx.beginPath();
+                ctx.arc(px, py, isActive ? 16 : 13, 0, Math.PI * 2);
+                ctx.fillStyle = isActive ? '#1d4ed8' : 'rgba(37, 99, 235, 0.92)';
+                ctx.fill();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 10px "Noto Sans KR", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(labels[i], px, py);
+            });
+            ctx.restore();
+        }
+
+        function getPerspectivePointerNorm(e) {
+            const canvas = document.getElementById('perspectiveCanvas');
+            const rect = canvas.getBoundingClientRect();
+            const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: Math.max(0, Math.min(1, (cx - rect.left) / rect.width)),
+                y: Math.max(0, Math.min(1, (cy - rect.top) / rect.height)),
+                px: cx - rect.left,
+                py: cy - rect.top,
+                rw: rect.width,
+                rh: rect.height
+            };
+        }
+
+        /**
+         * Solves 2D Homography matrix H (dst -> src) using Gaussian elimination.
+         */
+        function solveHomography(dstPts, srcPts) {
+            const A = [];
+            const b = [];
+            for (let i = 0; i < 4; i++) {
+                const x = dstPts[i].x, y = dstPts[i].y;
+                const u = srcPts[i].x, v = srcPts[i].y;
+                A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+                b.push(u);
+                A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+                b.push(v);
+            }
+
+            const n = 8;
+            for (let i = 0; i < n; i++) {
+                let maxRow = i;
+                for (let k = i + 1; k < n; k++) {
+                    if (Math.abs(A[k][i]) > Math.abs(A[maxRow][i])) maxRow = k;
+                }
+                [A[i], A[maxRow]] = [A[maxRow], A[i]];
+                [b[i], b[maxRow]] = [b[maxRow], b[i]];
+
+                const pivot = A[i][i] || 1e-10;
+                for (let j = i; j < n; j++) A[i][j] /= pivot;
+                b[i] /= pivot;
+
+                for (let k = 0; k < n; k++) {
+                    if (k === i) continue;
+                    const factor = A[k][i];
+                    for (let j = i; j < n; j++) A[k][j] -= factor * A[i][j];
+                    b[k] -= factor * b[i];
+                }
+            }
+            return b; // [h0..h7], h8 = 1
+        }
+
+        function warpImageWithCorners(img, corners) {
+            const srcW = img.naturalWidth || img.width;
+            const srcH = img.naturalHeight || img.height;
+
+            const srcCanvas = document.createElement('canvas');
+            srcCanvas.width = srcW;
+            srcCanvas.height = srcH;
+            const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+            srcCtx.drawImage(img, 0, 0);
+            const srcData = srcCtx.getImageData(0, 0, srcW, srcH).data;
+
+            const dstW = 1400;
+            const dstH = 1980;
+            const srcPts = corners.map(p => ({ x: p.x * srcW, y: p.y * srcH }));
+            const dstPts = [
+                { x: 0, y: 0 },
+                { x: dstW, y: 0 },
+                { x: dstW, y: dstH },
+                { x: 0, y: dstH }
+            ];
+
+            const H = solveHomography(dstPts, srcPts);
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = dstW;
+            outCanvas.height = dstH;
+            const outCtx = outCanvas.getContext('2d');
+            const outImgData = outCtx.createImageData(dstW, dstH);
+            const outD = outImgData.data;
+
+            for (let dy = 0; dy < dstH; dy++) {
+                for (let dx = 0; dx < dstW; dx++) {
+                    const denom = H[6] * dx + H[7] * dy + 1;
+                    const sx = (H[0] * dx + H[1] * dy + H[2]) / denom;
+                    const sy = (H[3] * dx + H[4] * dy + H[5]) / denom;
+
+                    const oIdx = (dy * dstW + dx) * 4;
+                    const x0 = Math.floor(sx);
+                    const y0 = Math.floor(sy);
+
+                    if (x0 >= 0 && x0 < srcW - 1 && y0 >= 0 && y0 < srcH - 1) {
+                        const fx = sx - x0;
+                        const fy = sy - y0;
+                        const w00 = (1 - fx) * (1 - fy);
+                        const w10 = fx * (1 - fy);
+                        const w01 = (1 - fx) * fy;
+                        const w11 = fx * fy;
+
+                        const i00 = (y0 * srcW + x0) * 4;
+                        const i10 = i00 + 4;
+                        const i01 = i00 + srcW * 4;
+                        const i11 = i01 + 4;
+
+                        outD[oIdx]     = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+                        outD[oIdx + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+                        outD[oIdx + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+                        outD[oIdx + 3] = 255;
+                    } else {
+                        outD[oIdx] = 255; outD[oIdx + 1] = 255; outD[oIdx + 2] = 255; outD[oIdx + 3] = 255;
+                    }
+                }
+            }
+            outCtx.putImageData(outImgData, 0, 0);
+            return outCanvas.toDataURL('image/jpeg', 0.94);
+        }
+
+        function applyPerspectiveRectification(autoRestore) {
+            if (!perspImg || perspCorners.length !== 4) return;
+            const rectifiedUrl = warpImageWithCorners(perspImg, perspCorners);
+            closePerspectiveModal();
+            setReadyImage(rectifiedUrl, 'image/jpeg', true);
+
+            if (autoRestore) {
+                restoreDocumentImage();
+            } else {
+                showToast('4점 원근 왜곡이 반듯한 A4로 펼쳐졌습니다. 이제 AI 복원을 시작해 보세요.');
+            }
+        }
+
+        /* =========================================================================
+         * View Mode Switcher & Full A4 Fit-to-Preview Zoom Engine
+         * ========================================================================= */
+        function setViewMode(mode) {
+            viewMode = mode;
+            const btnMap = { side: 'viewSideBtn', slider: 'viewSliderBtn', result: 'viewResultBtn' };
+            Object.entries(btnMap).forEach(([k, id]) => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                btn.className = k === mode
+                    ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-blue-700 shadow-xs transition-all'
+                    : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition-all';
+            });
+
+            const origPanel = document.getElementById('originalPhotoPanel');
+            const viewerGrid = document.getElementById('viewerGrid');
+            const sliderOverlay = document.getElementById('sliderOverlay');
+            const sliderDivider = document.getElementById('sliderDivider');
+
+            if (mode === 'side') {
+                origPanel.classList.remove('hidden');
+                viewerGrid.className = 'grid grid-cols-1 md:grid-cols-2 gap-4';
+            } else {
+                origPanel.classList.add('hidden');
+                viewerGrid.className = 'grid grid-cols-1 gap-4';
+            }
+
+            if (mode === 'slider') {
+                sliderOverlay.classList.remove('hidden');
+                sliderDivider.classList.remove('hidden');
+                updateSliderPosition(sliderPercent);
+            } else {
+                sliderOverlay.classList.add('hidden');
+                sliderDivider.classList.add('hidden');
+            }
+
+            requestAnimationFrame(updatePreviewScale);
+        }
+
+        function setZoomMode(mode) {
+            zoomMode = mode;
+            const map = { fit: 'zoomFitBtn', width: 'zoomWidthBtn', '100': 'zoom100Btn' };
+            Object.entries(map).forEach(([k, id]) => {
+                document.getElementById(id).className = k === mode
+                    ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-xs transition-all'
+                    : 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all';
+            });
+            if (mode === '100') manualZoom = 1.0;
+            requestAnimationFrame(updatePreviewScale);
+        }
+
+        function adjustZoom(delta) {
+            const box = document.getElementById('a4DisplayBox');
+            const currentW = box.offsetWidth || 600;
+            const currentScale = currentW / 794; // 100% reference = 794px CSS width
+            manualZoom = Math.max(0.25, Math.min(1.6, +(currentScale + delta).toFixed(2)));
+            setZoomMode('custom');
+        }
+
+        function updatePreviewScale() {
+            const viewport = document.getElementById('a4Viewport');
+            const box = document.getElementById('a4DisplayBox');
+            if (!viewport || viewport.clientWidth === 0 || viewport.clientHeight === 0) return;
+
+            const refW = 794;
+            const refH = 1123;
+            const availW = Math.max(180, viewport.clientWidth - 16);
+            const availH = Math.max(240, viewport.clientHeight - 16);
+
+            let scale = 1.0;
+            if (zoomMode === 'fit') {
+                scale = Math.min(availW / refW, availH / refH);
+                viewport.classList.add('items-center');
+                viewport.classList.remove('items-start');
+            } else if (zoomMode === 'width') {
+                scale = availW / refW;
+                viewport.classList.remove('items-center');
+                viewport.classList.add('items-start');
+            } else if (zoomMode === '100') {
+                scale = 1.0;
+                viewport.classList.remove('items-center');
+                viewport.classList.add('items-start');
+            } else {
+                scale = manualZoom;
+                const fitsH = refH * scale <= availH;
+                viewport.classList.toggle('items-center', fitsH);
+                viewport.classList.toggle('items-start', !fitsH);
+            }
+
+            box.style.width = `${Math.round(refW * scale)}px`;
+            box.style.height = `${Math.round(refH * scale)}px`;
+            document.getElementById('zoomLabel').textContent = `${Math.round(scale * 100)}%`;
+        }
+
+        /* Before/After Slider Interaction (Mouse + Touch) */
+        function updateSliderPosition(pct) {
+            sliderPercent = Math.max(0, Math.min(100, pct));
+            const overlay = document.getElementById('sliderOverlay');
+            const divider = document.getElementById('sliderDivider');
+            overlay.style.clipPath = `inset(0 ${100 - sliderPercent}% 0 0)`;
+            divider.style.left = `${sliderPercent}%`;
+        }
+
+        function handleSliderPointer(clientX) {
+            const box = document.getElementById('a4DisplayBox');
+            const rect = box.getBoundingClientRect();
+            const pct = ((clientX - rect.left) / rect.width) * 100;
+            updateSliderPosition(pct);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const viewport = document.getElementById('a4Viewport');
+            if (viewport && typeof ResizeObserver !== 'undefined') {
+                viewportObserver = new ResizeObserver(() => updatePreviewScale());
+                viewportObserver.observe(viewport);
+            }
+
+            const camGuideContainer = document.getElementById('cameraGuideContainer');
+            if (camGuideContainer && typeof ResizeObserver !== 'undefined') {
+                const camGuideObserver = new ResizeObserver(() => updateCameraGuideSize());
+                camGuideObserver.observe(camGuideContainer);
+            }
+
+            const divider = document.getElementById('sliderDivider');
+            const box = document.getElementById('a4DisplayBox');
+
+            const startDrag = (e) => {
+                if (viewMode !== 'slider') return;
+                isDraggingSlider = true;
+                const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                handleSliderPointer(cx);
+            };
+            const moveDrag = (e) => {
+                if (!isDraggingSlider) return;
+                const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                handleSliderPointer(cx);
+            };
+            const endDrag = () => { isDraggingSlider = false; };
+
+            divider.addEventListener('mousedown', startDrag);
+            box.addEventListener('mousedown', startDrag);
+            window.addEventListener('mousemove', moveDrag);
+            window.addEventListener('mouseup', endDrag);
+
+            divider.addEventListener('touchstart', startDrag, { passive: true });
+            box.addEventListener('touchstart', startDrag, { passive: true });
+            window.addEventListener('touchmove', moveDrag, { passive: true });
+            window.addEventListener('touchend', endDrag);
+
+            // Pinch-to-Zoom Gesture on Live Camera Viewfinder
+            const liveView = document.getElementById('cameraLiveView');
+            if (liveView) {
+                liveView.addEventListener('touchstart', (e) => {
+                    if (e.touches.length === 2) {
+                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                        pinchStartDist = Math.hypot(dx, dy);
+                        pinchStartZoom = cameraZoom;
+                    }
+                }, { passive: true });
+
+                liveView.addEventListener('touchmove', (e) => {
+                    if (e.touches.length === 2 && pinchStartDist) {
+                        e.preventDefault();
+                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                        const dist = Math.hypot(dx, dy);
+                        const ratio = dist / pinchStartDist;
+                        applyCameraZoom(pinchStartZoom * ratio);
+                    }
+                }, { passive: false });
+
+                liveView.addEventListener('touchend', (e) => {
+                    if (e.touches.length < 2) pinchStartDist = null;
+                }, { passive: true });
+            }
+
+            // 4-Point Perspective Corner Dragging (Mouse + Touch)
+            const pCanvas = document.getElementById('perspectiveCanvas');
+            if (pCanvas) {
+                const startCornerDrag = (e) => {
+                    const p = getPerspectivePointerNorm(e);
+                    let bestIdx = -1;
+                    let bestDist = 36; // Generous touch hit radius
+                    perspCorners.forEach((pt, idx) => {
+                        const d = Math.hypot(pt.x * p.rw - p.px, pt.y * p.rh - p.py);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            bestIdx = idx;
+                        }
+                    });
+                    if (bestIdx !== -1) {
+                        if (e.cancelable) e.preventDefault();
+                        draggingCornerIdx = bestIdx;
+                        drawPerspectiveCanvas();
+                    }
+                };
+                const moveCornerDrag = (e) => {
+                    if (draggingCornerIdx === -1) return;
+                    if (e.cancelable) e.preventDefault();
+                    const p = getPerspectivePointerNorm(e);
+                    perspCorners[draggingCornerIdx] = { x: p.x, y: p.y };
+                    drawPerspectiveCanvas();
+                };
+                const endCornerDrag = () => {
+                    if (draggingCornerIdx !== -1) {
+                        draggingCornerIdx = -1;
+                        drawPerspectiveCanvas();
+                    }
+                };
+
+                pCanvas.addEventListener('mousedown', startCornerDrag);
+                window.addEventListener('mousemove', moveCornerDrag);
+                window.addEventListener('mouseup', endCornerDrag);
+
+                pCanvas.addEventListener('touchstart', startCornerDrag, { passive: false });
+                window.addEventListener('touchmove', moveCornerDrag, { passive: false });
+                window.addEventListener('touchend', endCornerDrag);
+            }
+        });
+        window.addEventListener('resize', () => {
+            updatePreviewScale();
+            updateCameraGuideSize();
+            if (!document.getElementById('perspectiveModal').classList.contains('hidden')) {
+                resizeAndDrawPerspectiveCanvas();
+            }
+        });
+
+        /* =========================================================================
+         * Step 4: High-Res PNG/JPG, Single & Multi-Page A4 PDF Export, Print
+         * ========================================================================= */
+        function exportImage(format) {
+            const canvas = document.getElementById('a4Canvas');
+            const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+            const quality = format === 'png' ? 1.0 : 0.95;
+            const ext = format === 'png' ? 'png' : 'jpg';
+
+            const link = document.createElement('a');
+            link.download = `A4_원본복원_${Date.now()}.${ext}`;
+            link.href = canvas.toDataURL(mime, quality);
+            link.click();
+            setActiveStep(4);
+            showToast(`고화질 ${ext.toUpperCase()} 이미지(1240×1754)가 저장되었습니다.`);
+        }
+
+        function exportSinglePDF() {
+            const canvas = document.getElementById('a4Canvas');
+            const imgData = canvas.toDataURL('image/jpeg', 0.96);
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+            pdf.save(`A4_원본복원_${Date.now()}.pdf`);
+            setActiveStep(4);
+            showToast('A4 규격(210×297mm) PDF가 저장되었습니다.');
+        }
+
+        function printA4Document() {
+            const canvas = document.getElementById('a4Canvas');
+            if (!canvas || !restoredRawImg) {
+                showToast('인쇄할 복원 문서가 없습니다.', 'error');
+                return;
+            }
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.96);
+            const printImg = document.getElementById('printOnlyImg');
+            setActiveStep(4);
+
+            const triggerPrint = () => {
+                let printDialogOpened = false;
+                const onBeforePrint = () => { printDialogOpened = true; };
+                window.addEventListener('beforeprint', onBeforePrint, { once: true });
+
+                const startTime = performance.now();
+                try {
+                    window.print();
+                } catch (_err) {
+                    // Handled by fallback below
+                }
+                const elapsed = performance.now() - startTime;
+
+                setTimeout(() => {
+                    window.removeEventListener('beforeprint', onBeforePrint);
+                    // If browser/preview iframe silently blocked window.print(), try dedicated print window or show fallback modal
+                    if (!printDialogOpened && elapsed < 150) {
+                        const opened = openPrintWindow(dataUrl, true);
+                        if (!opened) {
+                            document.getElementById('printFallbackModal').classList.remove('hidden');
+                        }
+                    }
+                }, 300);
+            };
+
+            // Ensure image is fully decoded before invoking print (fixes repeated clicks & hidden-image race condition)
+            if (printImg.src === dataUrl && printImg.complete && printImg.naturalWidth > 0) {
+                triggerPrint();
+            } else {
+                printImg.onload = () => {
+                    printImg.onload = null;
+                    triggerPrint();
+                };
+                printImg.src = dataUrl;
+            }
+        }
+
+        function openPrintWindow(existingDataUrl = null, silent = false) {
+            const canvas = document.getElementById('a4Canvas');
+            const dataUrl = existingDataUrl || (canvas ? canvas.toDataURL('image/jpeg', 0.96) : null);
+            if (!dataUrl) return false;
+
+            const printWin = window.open('', '_blank', 'width=850,height=1100');
+            if (!printWin) {
+                if (!silent) {
+                    showToast('팝업이 차단되어 있습니다. 아래 "A4 PDF 저장 후 인쇄하기"를 이용해 주세요.', 'error');
+                }
+                return false;
+            }
+
+            closePrintFallbackModal();
+            printWin.document.open();
+            printWin.document.write(`<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>A4 원본 인쇄</title>
+    <style>
+        @page { size: A4 portrait; margin: 0; }
+        html, body { margin: 0; padding: 0; background: #ffffff; width: 210mm; height: 297mm; }
+        img { display: block; width: 210mm; height: 297mm; object-fit: contain; }
+    </style>
+</head>
+<body>
+    <img id="pImg" src="${dataUrl}" alt="A4 인쇄 문서">
+    <script>
+        const img = document.getElementById('pImg');
+        const goPrint = () => { window.focus(); window.print(); };
+        if (img.complete) { setTimeout(goPrint, 150); } else { img.onload = () => setTimeout(goPrint, 150); }
+    <\/script>
+
+    <script>
+        /* APK Runtime Helper: Gemini API Key Fallback & Native Android Download Bridge */
+        (function() {
+            const origFetch = window.fetch;
+            window.fetch = async function(resource, config) {
+                let url = typeof resource === 'string' ? resource : (resource && resource.url) || '';
+                if (url.includes('generativelanguage.googleapis.com') && url.endsWith('key=')) {
+                    let savedKey = localStorage.getItem('GEMINI_API_KEY') || '';
+                    if (!savedKey) {
+                        const entered = window.prompt('APK 단독 실행을 위해 Google Gemini API 키를 입력해 주세요.\n(입력한 키는 기기 내부에만 안전하게 저장됩니다)');
+                        if (entered && entered.trim()) {
+                            savedKey = entered.trim();
+                            localStorage.setItem('GEMINI_API_KEY', savedKey);
+                        }
+                    }
+                    if (savedKey) {
+                        url = url + encodeURIComponent(savedKey);
+                        if (typeof resource === 'string') {
+                            resource = url;
+                        } else {
+                            resource = new Request(url, resource);
+                        }
+                    }
+                }
+                return origFetch.call(this, resource, config);
+            };
+
+            const origClick = HTMLAnchorElement.prototype.click;
+            HTMLAnchorElement.prototype.click = function() {
+                if (window.AndroidBridge && this.download && this.href && this.href.startsWith('data:')) {
+                    try {
+                        const commaIdx = this.href.indexOf(',');
+                        const header = this.href.substring(5, commaIdx);
+                        const mimeType = header.split(';')[0] || 'application/octet-stream';
+                        const base64Data = this.href.substring(commaIdx + 1);
+                        window.AndroidBridge.saveBase64File(base64Data, this.download, mimeType);
+                        return;
+                    } catch (e) {
+                        console.error('AndroidBridge download failed, falling back:', e);
+                    }
+                }
+                return origClick.apply(this, arguments);
+            };
+        })();
+    </script>
+
+</body>
+</html>`);
+            printWin.document.close();
+            return true;
+        }
+
+        function closePrintFallbackModal() {
+            document.getElementById('printFallbackModal').classList.add('hidden');
+        }
+
+        function addToPdfQueue() {
+            const canvas = document.getElementById('a4Canvas');
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+            pdfPages.push({ id: Date.now(), dataUrl });
+            renderPdfQueue();
+            setActiveStep(4);
+            showToast(`PDF 보관함에 추가되었습니다. (총 ${pdfPages.length}페이지)`);
+        }
+
+        function removePdfPage(id) {
+            pdfPages = pdfPages.filter(p => p.id !== id);
+            renderPdfQueue();
+        }
+
+        function renderPdfQueue() {
+            const tray = document.getElementById('pdfQueueTray');
+            const list = document.getElementById('pdfQueueList');
+            const countEl = document.getElementById('pdfPageCount');
+            const headerCount = document.getElementById('headerPdfCount');
+
+            headerCount.textContent = String(pdfPages.length);
+            if (pdfPages.length === 0) {
+                tray.classList.add('hidden');
+                return;
+            }
+            tray.classList.remove('hidden');
+            countEl.textContent = `${pdfPages.length}페이지`;
+
+            list.innerHTML = pdfPages.map((p, idx) => `
+                <div class="relative shrink-0 w-24">
+                    <div class="aspect-[1/1.414] bg-white rounded-lg border border-slate-200 overflow-hidden shadow-xs">
+                        <img src="${p.dataUrl}" alt="${idx + 1}페이지" class="w-full h-full object-cover">
+                    </div>
+                    <div class="text-center text-[11px] font-semibold text-slate-600 mt-1">${idx + 1}페이지</div>
+                    <button onclick="removePdfPage(${p.id})" title="삭제" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs flex items-center justify-center shadow-sm">×</button>
+                </div>
+            `).join('');
+        }
+
+        function exportMultiPDF() {
+            if (pdfPages.length === 0) return;
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            pdfPages.forEach((p, idx) => {
+                if (idx > 0) pdf.addPage('a4', 'portrait');
+                pdf.addImage(p.dataUrl, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+            });
+            pdf.save(`A4_병합문서_${pdfPages.length}페이지_${Date.now()}.pdf`);
+            showToast(`${pdfPages.length}페이지 A4 PDF가 저장되었습니다.`);
+        }
+    </script>
+
+    <script>
+        /* APK Runtime Helper: Gemini API Key Fallback & Native Android Download Bridge */
+        (function() {
+            const origFetch = window.fetch;
+            window.fetch = async function(resource, config) {
+                let url = typeof resource === 'string' ? resource : (resource && resource.url) || '';
+                if (url.includes('generativelanguage.googleapis.com') && url.endsWith('key=')) {
+                    let savedKey = localStorage.getItem('GEMINI_API_KEY') || '';
+                    if (!savedKey) {
+                        const entered = window.prompt('APK 단독 실행을 위해 Google Gemini API 키를 입력해 주세요.\n(입력한 키는 기기 내부에만 안전하게 저장됩니다)');
+                        if (entered && entered.trim()) {
+                            savedKey = entered.trim();
+                            localStorage.setItem('GEMINI_API_KEY', savedKey);
+                        }
+                    }
+                    if (savedKey) {
+                        url = url + encodeURIComponent(savedKey);
+                        if (typeof resource === 'string') {
+                            resource = url;
+                        } else {
+                            resource = new Request(url, resource);
+                        }
+                    }
+                }
+                return origFetch.call(this, resource, config);
+            };
+
+            const origClick = HTMLAnchorElement.prototype.click;
+            HTMLAnchorElement.prototype.click = function() {
+                if (window.AndroidBridge && this.download && this.href && this.href.startsWith('data:')) {
+                    try {
+                        const commaIdx = this.href.indexOf(',');
+                        const header = this.href.substring(5, commaIdx);
+                        const mimeType = header.split(';')[0] || 'application/octet-stream';
+                        const base64Data = this.href.substring(commaIdx + 1);
+                        window.AndroidBridge.saveBase64File(base64Data, this.download, mimeType);
+                        return;
+                    } catch (e) {
+                        console.error('AndroidBridge download failed, falling back:', e);
+                    }
+                }
+                return origClick.apply(this, arguments);
+            };
+        })();
+    </script>
+
+</body>
+</html>
