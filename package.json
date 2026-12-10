@@ -1,0 +1,14 @@
+{
+  "name": "a4-restore-studio",
+  "version": "1.0.0",
+  "description": "A4 원본 이미지 복원 스튜디오 Android App",
+  "private": true,
+  "scripts": {
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  }
+}

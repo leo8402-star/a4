@@ -1,0 +1,11 @@
+{
+  "appId": "com.a4studio.restorer",
+  "appName": "A4 원본 복원 스튜디오",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
